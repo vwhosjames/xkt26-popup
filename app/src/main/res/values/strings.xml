@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">XKT26 Popup</string>
+    <string name="default_popup_title">Monster Airmars XKT26</string>
+    <string name="notification_channel_name">Connection Listener</string>
+    <string name="notification_channel_desc">Keeps Bluetooth monitoring active for XKT26 popups</string>
+    <string name="notification_listening_title">Listening for XKT26</string>
+    <string name="notification_listening_text">Ready to show the connection popup</string>
+</resources>

@@ -1,0 +1,210 @@
+package dev.xkt26.popup.ui
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import dev.xkt26.popup.Xkt26Application
+import dev.xkt26.popup.system.ConnectionListenerService
+import dev.xkt26.popup.system.PermissionHelper
+import dev.xkt26.popup.ui.components.ConnectionPopupCard
+import dev.xkt26.popup.ui.screens.DiagnosticScanScreen
+import dev.xkt26.popup.ui.screens.HomeScreen
+import dev.xkt26.popup.ui.screens.SettingsScreen
+import dev.xkt26.popup.ui.theme.Xkt26Theme
+import kotlinx.coroutines.delay
+
+private enum class AppRoute {
+    HOME,
+    SETTINGS,
+    DIAGNOSTIC_SCAN
+}
+
+class MainActivity : ComponentActivity() {
+
+    private var permissionRefreshTick by mutableStateOf(0)
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        permissionRefreshTick++
+        syncServiceWithSettings()
+        refreshLiveState()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val app = application as Xkt26Application
+        syncServiceWithSettings()
+        refreshLiveState()
+
+        setContent {
+            val settings by app.settingsStore.settings.collectAsState()
+            val liveState by app.liveState.collectAsState()
+            var route by remember { mutableStateOf(AppRoute.HOME) }
+            var showInAppPreview by remember { mutableStateOf(false) }
+
+            val permissions = remember(permissionRefreshTick) {
+                PermissionHelper.checkStatus(this)
+            }
+            val bondedTargets = remember(permissionRefreshTick, route) {
+                app.bluetoothMonitor.getBondedTargets()
+            }
+
+            LaunchedEffect(showInAppPreview, settings.autoDismissSeconds) {
+                if (showInAppPreview) {
+                    delay(settings.autoDismissSeconds.coerceIn(2, 15) * 1000L)
+                    showInAppPreview = false
+                }
+            }
+
+            Xkt26Theme(themeMode = settings.themeMode) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    when (route) {
+                        AppRoute.HOME -> HomeScreen(
+                            settings = settings,
+                            liveState = liveState,
+                            permissions = permissions,
+                            onTestPopup = {
+                                val shownAsOverlay = app.overlayController.show(
+                                    title = settings.customTitle,
+                                    batteryPercent = liveState.batteryPercent ?: 98,
+                                    themeMode = settings.themeMode,
+                                    autoDismissSeconds = settings.autoDismissSeconds
+                                )
+                                if (!shownAsOverlay) {
+                                    showInAppPreview = true
+                                }
+                            },
+                            onOpenSettings = { route = AppRoute.SETTINGS },
+                            onRequestBluetooth = { requestBluetoothPermissions() },
+                            onRequestOverlay = {
+                                runCatching { startActivity(PermissionHelper.overlaySettingsIntent(this@MainActivity)) }
+                            },
+                            onRequestNotifications = { requestNotificationPermission() },
+                            onRequestBatteryOptimization = {
+                                runCatching {
+                                    startActivity(PermissionHelper.batteryOptimizationIntent(this@MainActivity))
+                                }.onFailure {
+                                    startActivity(PermissionHelper.appDetailsIntent(this@MainActivity))
+                                }
+                            }
+                        )
+
+                        AppRoute.SETTINGS -> SettingsScreen(
+                            settings = settings,
+                            bondedTargets = bondedTargets,
+                            onBack = { route = AppRoute.HOME },
+                            onUpdateSettings = { transform ->
+                                app.settingsStore.update(transform)
+                                refreshLiveState()
+                            },
+                            onToggleListener = { enabled ->
+                                app.settingsStore.update { it.copy(listenerEnabled = enabled) }
+                                if (enabled) {
+                                    ConnectionListenerService.start(this@MainActivity)
+                                } else {
+                                    ConnectionListenerService.stop(this@MainActivity)
+                                }
+                            },
+                            onOpenDiagnosticScan = { route = AppRoute.DIAGNOSTIC_SCAN }
+                        )
+
+                        AppRoute.DIAGNOSTIC_SCAN -> DiagnosticScanScreen(
+                            onBack = { route = AppRoute.SETTINGS },
+                            onRequestScanPermission = { requestBluetoothPermissions() }
+                        )
+                    }
+
+                    // Fallback in-app preview when overlay permission is not yet granted
+                    if (showInAppPreview) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Color.Black.copy(alpha = 0.35f))
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) { showInAppPreview = false },
+                            contentAlignment = Alignment.BottomCenter
+                        ) {
+                            ConnectionPopupCard(
+                                title = settings.customTitle,
+                                batteryPercent = liveState.batteryPercent ?: 98,
+                                visible = true,
+                                onDismiss = { showInAppPreview = false },
+                                modifier = Modifier
+                                    .padding(horizontal = 12.dp, vertical = 18.dp)
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null
+                                    ) {}
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        permissionRefreshTick++
+        syncServiceWithSettings()
+        refreshLiveState()
+    }
+
+    private fun requestBluetoothPermissions() {
+        val perms = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            arrayOf(
+                Manifest.permission.BLUETOOTH_CONNECT,
+                Manifest.permission.BLUETOOTH_SCAN
+            )
+        } else {
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        }
+        permissionLauncher.launch(perms)
+    }
+
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            permissionLauncher.launch(arrayOf(Manifest.permission.POST_NOTIFICATIONS))
+        } else {
+            runCatching { startActivity(PermissionHelper.appNotificationSettingsIntent(this)) }
+        }
+    }
+
+    private fun syncServiceWithSettings() {
+        val app = application as Xkt26Application
+        if (app.settingsStore.settings.value.listenerEnabled) {
+            ConnectionListenerService.start(this)
+        } else {
+            ConnectionListenerService.stop(this)
+        }
+    }
+
+    private fun refreshLiveState() {
+        val app = application as Xkt26Application
+        app.updateLiveState(
+            app.bluetoothMonitor.findConnectedTargetState(app.settingsStore.settings.value)
+        )
+    }
+}
