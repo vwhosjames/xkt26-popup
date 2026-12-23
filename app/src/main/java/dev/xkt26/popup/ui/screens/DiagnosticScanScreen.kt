@@ -6,6 +6,8 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,56 +66,82 @@ fun DiagnosticScanScreen(
     val adapter = remember {
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
     }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
+    var autoStopRunnable by remember { mutableStateOf<Runnable?>(null) }
     var scanning by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf("Tap Start Scan to inspect nearby BLE advertisements.") }
+    var statusMessage by remember { mutableStateOf("Tap Start Scan to inspect nearby BLE advertisements (20s).") }
     val sightings = remember { mutableStateMapOf<String, BleSighting>() }
+
+    @SuppressLint("MissingPermission")
+    fun recordResult(result: ScanResult) {
+        val device = result.device ?: return
+        val record = result.scanRecord
+        val name = record?.deviceName
+            ?: runCatching { device.name }.getOrNull()
+            ?: "Unknown"
+        val uuids = record?.serviceUuids?.map { it.toString() }.orEmpty()
+        val mfgData = buildString {
+            val array = record?.manufacturerSpecificData
+            if (array != null && array.size() > 0) {
+                for (i in 0 until array.size()) {
+                    val companyId = array.keyAt(i)
+                    val bytes = array.valueAt(i) ?: continue
+                    if (isNotEmpty()) append("\n")
+                    append("0x")
+                    append(companyId.toString(16).uppercase().padStart(4, '0'))
+                    append(": ")
+                    append(bytes.joinToString(" ") { b -> "%02X".format(b) })
+                }
+            }
+        }
+        val sighting = BleSighting(
+            address = device.address,
+            name = name,
+            rssi = result.rssi,
+            serviceUuids = uuids,
+            manufacturerDataHex = mfgData
+        )
+        mainHandler.post { sightings[device.address] = sighting }
+    }
 
     val callback = remember {
         object : ScanCallback() {
-            @SuppressLint("MissingPermission")
             override fun onScanResult(callbackType: Int, result: ScanResult) {
-                val device = result.device ?: return
-                val record = result.scanRecord
-                val name = record?.deviceName
-                    ?: runCatching { device.name }.getOrNull()
-                    ?: "Unknown"
-                val uuids = record?.serviceUuids?.map { it.toString() }.orEmpty()
-                val mfgData = buildString {
-                    val array = record?.manufacturerSpecificData
-                    if (array != null && array.size() > 0) {
-                        for (i in 0 until array.size()) {
-                            val companyId = array.keyAt(i)
-                            val bytes = array.valueAt(i) ?: continue
-                            if (isNotEmpty()) append("\n")
-                            append("0x")
-                            append(companyId.toString(16).uppercase().padStart(4, '0'))
-                            append(": ")
-                            append(bytes.joinToString(" ") { b -> "%02X".format(b) })
-                        }
-                    }
-                }
-                sightings[device.address] = BleSighting(
-                    address = device.address,
-                    name = name,
-                    rssi = result.rssi,
-                    serviceUuids = uuids,
-                    manufacturerDataHex = mfgData
-                )
+                recordResult(result)
+            }
+
+            override fun onBatchScanResults(results: MutableList<ScanResult>) {
+                results.forEach { recordResult(it) }
             }
 
             override fun onScanFailed(errorCode: Int) {
-                scanning = false
-                statusMessage = "Scan failed (error $errorCode)."
+                mainHandler.post {
+                    autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
+                    autoStopRunnable = null
+                    scanning = false
+                    statusMessage = "Scan failed (error $errorCode)."
+                }
             }
         }
     }
 
     @SuppressLint("MissingPermission")
-    fun stopScan() {
+    fun stopScan(timedOut: Boolean = false) {
+        autoStopRunnable?.let { mainHandler.removeCallbacks(it) }
+        autoStopRunnable = null
         if (scanning) {
             runCatching { adapter?.bluetoothLeScanner?.stopScan(callback) }
             scanning = false
-            statusMessage = "Scan stopped. ${sightings.size} device(s) seen."
+            statusMessage = if (sightings.isEmpty()) {
+                if (timedOut) {
+                    "Scan complete (20s). No BLE devices found."
+                } else {
+                    "Scan stopped. No BLE devices found."
+                }
+            } else {
+                val prefix = if (timedOut) "Scan complete (20s)." else "Scan stopped."
+                "$prefix ${sightings.size} device(s) seen."
+            }
         }
     }
 
@@ -140,7 +168,10 @@ fun DiagnosticScanScreen(
         runCatching {
             scanner.startScan(null, settings, callback)
             scanning = true
-            statusMessage = "Scanning (read-only)..."
+            statusMessage = "Scanning (read-only, auto-stops in 20s)..."
+            val timeoutTask = Runnable { stopScan(timedOut = true) }
+            autoStopRunnable = timeoutTask
+            mainHandler.postDelayed(timeoutTask, 20_000L)
         }.onFailure { error ->
             statusMessage = "Unable to start scan: ${error.message}"
         }
