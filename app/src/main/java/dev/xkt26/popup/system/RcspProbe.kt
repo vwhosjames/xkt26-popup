@@ -110,53 +110,71 @@ object RcspProbe {
         val uuids = runCatching { device.uuids?.map { it.uuid.toString() }.orEmpty() }.getOrDefault(emptyList())
         onLog("Cached UUIDs (${uuids.size}):")
         uuids.forEach { onLog("  $it") }
-        val socket = openSppSocket(device, onLog) ?: return
 
-        try {
-            val input = socket.inputStream
-            val output = socket.outputStream
+        val queries = listOf(
+            // Safe TLV zero-length queries matching the 24-byte init packet format (XX YY 00 00)
+            "TLV 03 00 00 00" to byteArrayOf(0x03, 0x00, 0x00, 0x00),
+            "TLV 03 01 00 00" to byteArrayOf(0x03, 0x01, 0x00, 0x00),
+            "TLV 03 02 00 00" to byteArrayOf(0x03, 0x02, 0x00, 0x00),
+            "TLV 03 03 00 00" to byteArrayOf(0x03, 0x03, 0x00, 0x00),
+            "TLV 01 01 00 00" to byteArrayOf(0x01, 0x01, 0x00, 0x00),
+            "TLV 02 01 00 00" to byteArrayOf(0x02, 0x01, 0x00, 0x00),
+            "TLV 04 01 00 00" to byteArrayOf(0x04, 0x01, 0x00, 0x00),
+            "TLV 00 01 00 00" to byteArrayOf(0x00, 0x01, 0x00, 0x00),
+            // Alternate Jieli RCSP framing variants (flag 0x80 / 0x00)
+            "RCSP 80/02" to byteArrayOf(0xFE.toByte(), 0xDC.toByte(), 0xBA.toByte(), 0x80.toByte(), 0x02, 0x00, 0x00, 0xEF.toByte()),
+            "RCSP 00/02" to byteArrayOf(0xFE.toByte(), 0xDC.toByte(), 0xBA.toByte(), 0x00, 0x02, 0x00, 0x01, 0x01, 0xEF.toByte()),
+            "RCSP C0/02" to buildRcspFrame(opcode = 0x02, sn = 0x01, payload = byteArrayOf()),
+            // Plain AT query
+            "AT\\r\\n" to "AT\r\n".toByteArray(Charsets.US_ASCII)
+        )
 
-            // First check if device sends unsolicited greeting bytes upon connect
-            readAvailable(input, timeoutMs = 800, label = "Initial", onLog = onLog)
+        val candidates = listOf(
+            "JL_SPP (fe010000)" to JIELI_SPP_UUID,
+            "Standard SPP (00001101)" to STANDARD_SPP_UUID
+        )
 
-            // Safe, read-only Jieli RCSP query frames:
-            // Format: FE DC BA | flags(C0=cmd+resp) | opcode | len(2B BE, includes sn) | sn | payload | EF
-            val queries = listOf(
-                "0x02 GET_TARGET_FEATURE_MAP" to buildRcspFrame(opcode = 0x02, sn = 0x01, payload = byteArrayOf()),
-                "0x03 GET_TARGET_INFO (all)" to buildRcspFrame(
-                    opcode = 0x03,
-                    sn = 0x02,
-                    payload = byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
-                ),
-                "0xC1 GET_ADV_INFO (all)" to buildRcspFrame(
-                    opcode = 0xC1.toByte(),
-                    sn = 0x03,
-                    payload = byteArrayOf(0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
-                ),
-                "0x07 GET_SYS_INFO (mask=FF)" to buildRcspFrame(
-                    opcode = 0x07,
-                    sn = 0x04,
-                    payload = byteArrayOf(0x00, 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte(), 0xFF.toByte())
-                )
-            )
-
-            for ((label, frame) in queries) {
-                onLog("\nTX $label: ${frame.toHex()}")
-                runCatching {
-                    output.write(frame)
-                    output.flush()
-                }.onFailure { err ->
-                    onLog("TX ERROR: ${err.message}")
-                    break
-                }
-                readAvailable(input, timeoutMs = 1200, label = "RX", onLog = onLog)
+        for ((label, uuid) in candidates) {
+            onLog("\n=== $label ===")
+            val socket = tryConnect(device, uuid, secure = true, onLog)
+                ?: tryConnect(device, uuid, secure = false, onLog)
+            if (socket == null) {
+                onLog("Skipped (could not connect).")
+                continue
             }
-            onLog("\nDONE: Probe complete (read-only).")
-        } catch (err: IOException) {
-            onLog("IO ERROR: ${err.message}")
-        } finally {
-            runCatching { socket.close() }
+
+            try {
+                val input = socket.inputStream
+                val output = socket.outputStream
+                readAvailable(input, timeoutMs = 500, label = "Initial", onLog = onLog)
+
+                val channelQueries = if (uuid == JIELI_SPP_UUID) {
+                    queries
+                } else {
+                    listOf(
+                        "TLV 03 01 00 00" to byteArrayOf(0x03, 0x01, 0x00, 0x00),
+                        "RCSP C0/02" to buildRcspFrame(opcode = 0x02, sn = 0x01, payload = byteArrayOf()),
+                        "AT\\r\\n" to "AT\r\n".toByteArray(Charsets.US_ASCII)
+                    )
+                }
+
+                for ((qLabel, frame) in channelQueries) {
+                    runCatching {
+                        output.write(frame)
+                        output.flush()
+                    }.onFailure { err ->
+                        onLog("TX $qLabel ERROR: ${err.message}")
+                        return@onFailure
+                    }
+                    readAvailable(input, timeoutMs = 350, label = "RX[$qLabel]", onLog = onLog, quietIfEmpty = true)
+                }
+            } catch (err: IOException) {
+                onLog("IO ERROR: ${err.message}")
+            } finally {
+                runCatching { socket.close() }
+            }
         }
+        onLog("\nDONE: Multi-protocol probe complete.")
     }
 
     @SuppressLint("MissingPermission")
@@ -183,7 +201,8 @@ object RcspProbe {
         input: java.io.InputStream,
         timeoutMs: Long,
         label: String,
-        onLog: (String) -> Unit
+        onLog: (String) -> Unit,
+        quietIfEmpty: Boolean = false
     ) {
         val deadline = System.currentTimeMillis() + timeoutMs
         val buffer = ByteArray(1024)
@@ -197,10 +216,10 @@ object RcspProbe {
                     onLog("$label ($read B): ${buffer.copyOf(read).toHex()}")
                 }
             } else {
-                Thread.sleep(50)
+                Thread.sleep(30)
             }
         }
-        if (!gotAny) {
+        if (!gotAny && !quietIfEmpty) {
             onLog("$label: (no bytes within ${timeoutMs}ms)")
         }
     }
