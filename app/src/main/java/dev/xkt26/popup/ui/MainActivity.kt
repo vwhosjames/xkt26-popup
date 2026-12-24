@@ -26,6 +26,7 @@ import dev.xkt26.popup.Xkt26Application
 import dev.xkt26.popup.system.ConnectionListenerService
 import dev.xkt26.popup.system.PermissionHelper
 import dev.xkt26.popup.ui.components.ConnectionPopupCard
+import dev.xkt26.popup.ui.screens.ControlsGuideScreen
 import dev.xkt26.popup.ui.screens.DiagnosticScanScreen
 import dev.xkt26.popup.ui.screens.HomeScreen
 import dev.xkt26.popup.ui.screens.SettingsScreen
@@ -35,7 +36,8 @@ import kotlinx.coroutines.delay
 private enum class AppRoute {
     HOME,
     SETTINGS,
-    DIAGNOSTIC_SCAN
+    DIAGNOSTIC_SCAN,
+    CONTROLS_GUIDE
 }
 
 class MainActivity : ComponentActivity() {
@@ -68,6 +70,12 @@ class MainActivity : ComponentActivity() {
             val bondedTargets = remember(permissionRefreshTick, route) {
                 app.bluetoothMonitor.getBondedTargets()
             }
+            var mediaVolume by remember(permissionRefreshTick) {
+                mutableStateOf(app.audioEffectsController.getMediaVolume())
+            }
+            val maxMediaVolume = remember {
+                app.audioEffectsController.getMaxMediaVolume()
+            }
 
             LaunchedEffect(showInAppPreview, settings.autoDismissSeconds) {
                 if (showInAppPreview) {
@@ -83,6 +91,20 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             liveState = liveState,
                             permissions = permissions,
+                            mediaVolume = mediaVolume,
+                            maxMediaVolume = maxMediaVolume,
+                            onVolumeChange = { level ->
+                                mediaVolume = level
+                                app.audioEffectsController.setMediaVolume(level)
+                            },
+                            onPlayPause = { app.audioEffectsController.playPause() },
+                            onPreviousTrack = { app.audioEffectsController.previousTrack() },
+                            onNextTrack = { app.audioEffectsController.nextTrack() },
+                            onSelectPreset = { preset ->
+                                app.settingsStore.update { it.copy(soundPreset = preset) }
+                                app.audioEffectsController.applyPreset(preset)
+                            },
+                            onOpenControlsGuide = { route = AppRoute.CONTROLS_GUIDE },
                             onTestPopup = {
                                 val shownAsOverlay = app.overlayController.show(
                                     title = settings.customTitle,
@@ -131,6 +153,10 @@ class MainActivity : ComponentActivity() {
                         AppRoute.DIAGNOSTIC_SCAN -> DiagnosticScanScreen(
                             onBack = { route = AppRoute.SETTINGS },
                             onRequestScanPermission = { requestBluetoothPermissions() }
+                        )
+
+                        AppRoute.CONTROLS_GUIDE -> ControlsGuideScreen(
+                            onBack = { route = AppRoute.HOME }
                         )
                     }
 

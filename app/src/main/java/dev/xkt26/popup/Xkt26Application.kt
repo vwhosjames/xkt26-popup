@@ -4,6 +4,7 @@ import android.app.Application
 import dev.xkt26.popup.data.SettingsStore
 import dev.xkt26.popup.domain.LiveTargetState
 import dev.xkt26.popup.domain.PopupCoordinator
+import dev.xkt26.popup.system.AudioEffectsController
 import dev.xkt26.popup.system.BluetoothMonitor
 import dev.xkt26.popup.system.PopupOverlayController
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,8 @@ class Xkt26Application : Application() {
         private set
     lateinit var overlayController: PopupOverlayController
         private set
+    lateinit var audioEffectsController: AudioEffectsController
+        private set
 
     private val _liveState = MutableStateFlow(LiveTargetState())
     val liveState: StateFlow<LiveTargetState> = _liveState.asStateFlow()
@@ -29,6 +32,8 @@ class Xkt26Application : Application() {
         coordinator = PopupCoordinator()
         bluetoothMonitor = BluetoothMonitor(this, coordinator)
         overlayController = PopupOverlayController(this)
+        audioEffectsController = AudioEffectsController(this)
+        audioEffectsController.applyPreset(settingsStore.settings.value.soundPreset)
     }
 
     fun updateLiveState(state: LiveTargetState) {

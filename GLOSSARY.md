@@ -31,3 +31,11 @@ _Avoid_: Debounce, rate limit, snooze
 **Diagnostic Scan**:
 An optional read-only check of raw Bluetooth broadcasts from the **Paired Target** used to verify whether undocumented per-earbud or case telemetry exists.
 _Avoid_: Pairing scan, control mode
+
+**Sound Preset**:
+An Android-side audio tuning profile (`Balanced`, `Super Bass`, `Vocal`, `Gaming`) applied to playback output via standard Android audio effects rather than earbuds firmware.
+_Avoid_: Firmware EQ, ANC mode, earbuds DSP
+
+**Controls Guide**:
+The in-app reference sheet listing the **Paired Target**'s built-in touch gestures, LED indicator states, and factory reset steps.
+_Avoid_: Remote controls, button remapper

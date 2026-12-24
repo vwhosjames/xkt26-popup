@@ -6,6 +6,13 @@ enum class ThemeMode {
     DARK
 }
 
+enum class SoundPreset(val label: String) {
+    BALANCED("Balanced"),
+    SUPER_BASS("Super Bass"),
+    VOCAL("Vocal"),
+    GAMING("Gaming")
+}
+
 data class PairedTarget(
     val address: String,
     val name: String
@@ -18,6 +25,7 @@ data class AppSettings(
     val selectedTargetName: String? = null,
     val customTitle: String = DEFAULT_POPUP_TITLE,
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val soundPreset: SoundPreset = SoundPreset.BALANCED,
     val autoDismissSeconds: Int = DEFAULT_AUTO_DISMISS_SECONDS,
     val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS
 ) {
