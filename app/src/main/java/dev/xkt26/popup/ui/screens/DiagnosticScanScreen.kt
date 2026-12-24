@@ -271,6 +271,42 @@ fun DiagnosticScanScreen(
                                 onClick = {
                                     stopScan()
                                     probing = true
+                                    probeLog = "Starting passive 20s listen...\n"
+                                    scope.launch(Dispatchers.IO) {
+                                        val app = context.applicationContext as Xkt26Application
+                                        val settings = app.settingsStore.settings.value
+                                        val target = settings.selectedTargetAddress
+                                            ?: app.bluetoothMonitor.getBondedTargets().firstOrNull {
+                                                app.coordinator.matchesTarget(it.name, it.address, null)
+                                            }?.address
+                                        if (target == null) {
+                                            mainHandler.post {
+                                                probeLog += "ERROR: No paired XKT26/Monster target found.\n"
+                                                probing = false
+                                            }
+                                        } else {
+                                            RcspProbe.listenPassive(
+                                                context = context,
+                                                targetAddress = target,
+                                                durationMs = 20_000L
+                                            ) { line ->
+                                                mainHandler.post {
+                                                    probeLog += "$line\n"
+                                                }
+                                            }
+                                            mainHandler.post { probing = false }
+                                        }
+                                    }
+                                },
+                                enabled = !probing,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (probing) "Listening..." else "Listen 20s")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    stopScan()
+                                    probing = true
                                     probeLog = "Starting probe...\n"
                                     scope.launch(Dispatchers.IO) {
                                         val app = context.applicationContext as Xkt26Application
@@ -297,10 +333,9 @@ fun DiagnosticScanScreen(
                                         }
                                     }
                                 },
-                                enabled = !probing,
-                                modifier = Modifier.weight(1f)
+                                enabled = !probing
                             ) {
-                                Text(if (probing) "Probing..." else "Probe XKT26")
+                                Text("Probe")
                             }
                             OutlinedButton(
                                 onClick = {

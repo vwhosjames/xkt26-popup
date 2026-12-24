@@ -19,55 +19,98 @@ object RcspProbe {
     val STANDARD_SPP_UUID: UUID = UUID.fromString("00001101-0000-1000-8000-00805f9b34fb")
 
     @SuppressLint("MissingPermission")
-    fun probe(
+    fun listenPassive(
+        context: Context,
+        targetAddress: String,
+        durationMs: Long = 20_000L,
+        onLog: (String) -> Unit
+    ) {
+        val device = resolveDevice(context, targetAddress, onLog) ?: return
+        val socket = openSppSocket(device, onLog) ?: return
+
+        try {
+            val input = socket.inputStream
+            val start = System.currentTimeMillis()
+            val deadline = start + durationMs
+            val buffer = ByteArray(1024)
+            onLog("\nLISTENING (${durationMs / 1000}s, ZERO TX).")
+            onLog("Now toggle Game Mode / ANC or put a bud in the case!")
+            while (System.currentTimeMillis() < deadline) {
+                val avail = runCatching { input.available() }.getOrDefault(0)
+                if (avail > 0) {
+                    val read = runCatching { input.read(buffer, 0, minOf(avail, buffer.size)) }.getOrDefault(0)
+                    if (read > 0) {
+                        val elapsed = System.currentTimeMillis() - start
+                        onLog("[+${elapsed}ms] RX ($read B): ${buffer.copyOf(read).toHex()}")
+                    }
+                } else {
+                    Thread.sleep(40)
+                }
+            }
+            onLog("\nDONE: Passive listen complete.")
+        } catch (err: IOException) {
+            onLog("IO ERROR: ${err.message}")
+        } finally {
+            runCatching { socket.close() }
+        }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun resolveDevice(
         context: Context,
         targetAddress: String,
         onLog: (String) -> Unit
-    ) {
+    ): BluetoothDevice? {
         if (!PermissionHelper.checkStatus(context).bluetoothConnectGranted) {
             onLog("ERROR: Bluetooth Connect permission is missing.")
-            return
+            return null
         }
         val adapter: BluetoothAdapter? =
             (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
         if (adapter == null || !adapter.isEnabled) {
             onLog("ERROR: Bluetooth is disabled.")
-            return
+            return null
         }
-
-        val device: BluetoothDevice = runCatching {
-            adapter.getRemoteDevice(targetAddress)
-        }.getOrElse {
+        return runCatching { adapter.getRemoteDevice(targetAddress) }.getOrElse {
             onLog("ERROR: Invalid device address $targetAddress")
-            return
+            null
         }
+    }
 
-        onLog("Target: ${runCatching { device.name }.getOrNull() ?: "Unknown"} ($targetAddress)")
-        val uuids = runCatching { device.uuids?.map { it.uuid.toString() }.orEmpty() }.getOrDefault(emptyList())
-        onLog("Cached UUIDs (${uuids.size}):")
-        uuids.forEach { onLog("  $it") }
-
-        var socket: BluetoothSocket? = null
+    @SuppressLint("MissingPermission")
+    private fun openSppSocket(
+        device: BluetoothDevice,
+        onLog: (String) -> Unit
+    ): BluetoothSocket? {
+        onLog("Target: ${runCatching { device.name }.getOrNull() ?: "Unknown"} (${device.address})")
         val candidates = listOf(
             "JL_SPP (fe010000)" to JIELI_SPP_UUID,
             "Standard SPP (00001101)" to STANDARD_SPP_UUID
         )
-
         for ((label, uuid) in candidates) {
-            onLog("\nTrying RFCOMM connect -> $label ...")
+            onLog("Trying RFCOMM connect -> $label ...")
             val connectedSocket = tryConnect(device, uuid, secure = true, onLog)
                 ?: tryConnect(device, uuid, secure = false, onLog)
             if (connectedSocket != null) {
-                socket = connectedSocket
                 onLog("CONNECTED via $label!")
-                break
+                return connectedSocket
             }
         }
+        onLog("\nDONE: Could not open RFCOMM socket on either UUID.")
+        return null
+    }
 
-        if (socket == null) {
-            onLog("\nDONE: Could not open RFCOMM socket on either UUID.")
-            return
-        }
+    @SuppressLint("MissingPermission")
+    fun probe(
+        context: Context,
+        targetAddress: String,
+        onLog: (String) -> Unit
+    ) {
+        val device = resolveDevice(context, targetAddress, onLog) ?: return
+        val uuids = runCatching { device.uuids?.map { it.uuid.toString() }.orEmpty() }.getOrDefault(emptyList())
+        onLog("Cached UUIDs (${uuids.size}):")
+        uuids.forEach { onLog("  $it") }
+        val socket = openSppSocket(device, onLog) ?: return
 
         try {
             val input = socket.inputStream
