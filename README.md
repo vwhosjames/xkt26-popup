@@ -26,11 +26,13 @@ After installing the APK:
 2. *(Recommended on HyperOS)* Open **App info → Autostart** (or **Background autostart**) and enable it so the **Connection Listener** restarts cleanly after reboots or aggressive memory cleanup.
 3. Tap **Test Popup** on the Home screen to preview the animation in Light or Dark mode.
 
-## Limitations
+## Limitations & Hardware Research
 
-Monster Airmars XKT26 earbuds operate as standard Bluetooth 5.4 TWS audio devices without a documented public BLE/GATT protocol. Because of this:
-- Android reliably exposes a **single combined earbud battery percentage** (when reported by the headset). Separate Left / Right / Charging Case percentages are not shown unless future hardware scans discover real broadcasts.
-- ANC / ENC / Game Mode switching remains on the earbuds' touch controls.
+Verified on **Redmi 12 (Android 15 / HyperOS)** with **Monster Airmars XKT26 (`04:68:3B:A4:BC:AD`)**:
+- Chipset manufacturer ID: `1494` (`0x05D6` — Zhuhai Jieli), **`[BR/EDR]` Bluetooth Classic only** (no BLE advertisements).
+- Standard Android Bluetooth reliably exposes a **single combined earbud battery percentage** (when reported by the headset). Separate Left / Right / Charging Case percentages are not exposed, so the popup shows real earbuds `%` and `—` for the case.
+- Connecting to `JL_SPP (fe010000-1234-5678-abcd-00805f9b34fb)` always returns a fixed 24-byte stub (`03 01 00 03 00 00 00 03 02 00 06 08 05 04 03 02 01 03 03 00 03 FF FF FF`), emits no event bytes on touch toggles/case events, and does not respond to Jieli RCSP (`FE DC BA ... EF`), `0x03` TLV queries, or `AT\r\n` on either `JL_SPP` or `Standard SPP (00001101)`.
+- Because of this, hardware **Game Mode / ANC / Transparency** switching stays on the earbuds' touch controls (see the in-app **Controls & LED Guide**), while the app provides real Android-side **Quick Audio Controls** and **Sound Presets** (`Balanced`, `Super Bass`, `Vocal`, `Gaming`).
 
 ## Building Locally
 
