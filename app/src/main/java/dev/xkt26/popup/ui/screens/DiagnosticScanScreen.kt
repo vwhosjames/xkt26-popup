@@ -40,12 +40,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xkt26.popup.system.PermissionHelper
+import dev.xkt26.popup.system.RcspProbe
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import dev.xkt26.popup.Xkt26Application
 
 private data class BleSighting(
     val address: String,
@@ -63,13 +74,17 @@ fun DiagnosticScanScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val clipboard = LocalClipboardManager.current
+    val scope = rememberCoroutineScope()
     val adapter = remember {
         (context.getSystemService(Context.BLUETOOTH_SERVICE) as? BluetoothManager)?.adapter
     }
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     var autoStopRunnable by remember { mutableStateOf<Runnable?>(null) }
     var scanning by remember { mutableStateOf(false) }
-    var statusMessage by remember { mutableStateOf("Tap Start Scan to inspect nearby BLE advertisements (20s).") }
+    var probing by remember { mutableStateOf(false) }
+    var probeLog by remember { mutableStateOf("") }
+    var statusMessage by remember { mutableStateOf("Run RCSP Probe for XKT26 (Classic SPP) or Start Scan for BLE.") }
     val sightings = remember { mutableStateMapOf<String, BleSighting>() }
 
     @SuppressLint("MissingPermission")
@@ -219,10 +234,10 @@ fun DiagnosticScanScreen(
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = { startScan() },
-                        enabled = !scanning,
+                        enabled = !scanning && !probing,
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("Start Scan")
+                        Text("BLE Scan")
                     }
                     OutlinedButton(
                         onClick = { stopScan() },
@@ -230,6 +245,87 @@ fun DiagnosticScanScreen(
                         modifier = Modifier.weight(1f)
                     ) {
                         Text("Stop")
+                    }
+                }
+
+                // Classic RFCOMM / Jieli RCSP Probe (read-only)
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "XKT26 RCSP/SPP Probe (Read-Only)",
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = {
+                                    stopScan()
+                                    probing = true
+                                    probeLog = "Starting probe...\n"
+                                    scope.launch(Dispatchers.IO) {
+                                        val app = context.applicationContext as Xkt26Application
+                                        val settings = app.settingsStore.settings.value
+                                        val target = settings.selectedTargetAddress
+                                            ?: app.bluetoothMonitor.getBondedTargets().firstOrNull {
+                                                app.coordinator.matchesTarget(it.name, it.address, null)
+                                            }?.address
+                                        if (target == null) {
+                                            mainHandler.post {
+                                                probeLog += "ERROR: No paired XKT26/Monster target found.\n"
+                                                probing = false
+                                            }
+                                        } else {
+                                            RcspProbe.probe(
+                                                context = context,
+                                                targetAddress = target
+                                            ) { line ->
+                                                mainHandler.post {
+                                                    probeLog += "$line\n"
+                                                }
+                                            }
+                                            mainHandler.post { probing = false }
+                                        }
+                                    }
+                                },
+                                enabled = !probing,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(if (probing) "Probing..." else "Probe XKT26")
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    clipboard.setText(AnnotatedString(probeLog))
+                                    statusMessage = "Probe log copied to clipboard."
+                                },
+                                enabled = probeLog.isNotEmpty()
+                            ) {
+                                Text("Copy")
+                            }
+                        }
+                        if (probeLog.isNotEmpty()) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = probeLog.trimEnd(),
+                                fontSize = 11.sp,
+                                lineHeight = 14.sp,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(220.dp)
+                                    .verticalScroll(rememberScrollState())
+                            )
+                        }
                     }
                 }
 

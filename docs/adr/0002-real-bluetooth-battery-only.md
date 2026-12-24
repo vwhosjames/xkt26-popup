@@ -4,5 +4,6 @@ Monster Airmars XKT26 earbuds do not expose a documented public BLE/GATT protoco
 
 ## Consequences
 
-- Verified on Redmi 12 (Android 15 / HyperOS) via `dumpsys bluetooth_manager`: Monster Airmars XKT26 (`04:68:3B:A4:BC:AD`) registers as **`[BR/EDR]` (Bluetooth Classic only)**, not `[LE]` or `[DUAL]`, so it does not broadcast BLE advertisements for case battery telemetry.
-- The popup uses the two-column iOS layout with real earbuds battery under the earbuds and an honest `—` under the charging case slot unless future hardware revisions expose real telemetry.
+- Verified on Redmi 12 (Android 15 / HyperOS) via `dumpsys bluetooth_manager`: Monster Airmars XKT26 (`04:68:3B:A4:BC:AD`) registers as **`[BR/EDR]` (Bluetooth Classic only)**, not `[LE]` or `[DUAL]`, so it does not broadcast BLE advertisements.
+- **Reopened (2026-12-25):** Deeper inspection of `dumpsys bluetooth_manager` revealed **`Manufacturer = 1494` (`0x05D6` Zhuhai Jieli)** and custom Classic RFCOMM/SPP UUID **`fe010000-1234-5678-abcd-00805f9b34fb`** (Jieli RCSP / `JL_SPP`). A read-only RFCOMM probe is being run first to verify which telemetry and mode commands this XKT26 firmware actually answers before adding any firmware toggle buttons.
+- Until confirmed by the probe, the popup displays real HFP earbuds battery under the earbuds and an honest `—` under the charging case slot.
