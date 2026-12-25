@@ -1,6 +1,7 @@
 package dev.xkt26.popup.ui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -29,6 +30,7 @@ import dev.xkt26.popup.ui.components.ConnectionPopupCard
 import dev.xkt26.popup.ui.screens.ControlsGuideScreen
 import dev.xkt26.popup.ui.screens.DiagnosticScanScreen
 import dev.xkt26.popup.ui.screens.HomeScreen
+import dev.xkt26.popup.ui.screens.LaunchableApp
 import dev.xkt26.popup.ui.screens.SettingsScreen
 import dev.xkt26.popup.ui.theme.Xkt26Theme
 import kotlinx.coroutines.delay
@@ -76,6 +78,10 @@ class MainActivity : ComponentActivity() {
             val maxMediaVolume = remember {
                 app.audioEffectsController.getMaxMediaVolume()
             }
+            var isFindTonePlaying by remember { mutableStateOf(app.findTonePlayer.isPlaying()) }
+            val launchableApps = remember(route) {
+                if (route == AppRoute.SETTINGS) loadLaunchableApps() else emptyList()
+            }
 
             LaunchedEffect(showInAppPreview, settings.autoDismissSeconds) {
                 if (showInAppPreview) {
@@ -93,6 +99,7 @@ class MainActivity : ComponentActivity() {
                             permissions = permissions,
                             mediaVolume = mediaVolume,
                             maxMediaVolume = maxMediaVolume,
+                            isFindTonePlaying = isFindTonePlaying,
                             onVolumeChange = { level ->
                                 mediaVolume = level
                                 app.audioEffectsController.setMediaVolume(level)
@@ -103,6 +110,17 @@ class MainActivity : ComponentActivity() {
                             onSelectPreset = { preset ->
                                 app.settingsStore.update { it.copy(soundPreset = preset) }
                                 app.audioEffectsController.applyPreset(preset)
+                            },
+                            onToggleFindTone = {
+                                if (app.findTonePlayer.isPlaying()) {
+                                    app.findTonePlayer.stop()
+                                    isFindTonePlaying = false
+                                } else {
+                                    isFindTonePlaying = true
+                                    app.findTonePlayer.start {
+                                        runOnUiThread { isFindTonePlaying = false }
+                                    }
+                                }
                             },
                             onOpenControlsGuide = { route = AppRoute.CONTROLS_GUIDE },
                             onTestPopup = {
@@ -134,6 +152,7 @@ class MainActivity : ComponentActivity() {
                         AppRoute.SETTINGS -> SettingsScreen(
                             settings = settings,
                             bondedTargets = bondedTargets,
+                            launchableApps = launchableApps,
                             onBack = { route = AppRoute.HOME },
                             onUpdateSettings = { transform ->
                                 app.settingsStore.update(transform)
@@ -232,5 +251,22 @@ class MainActivity : ComponentActivity() {
         app.updateLiveState(
             app.bluetoothMonitor.findConnectedTargetState(app.settingsStore.settings.value)
         )
+    }
+
+    private fun loadLaunchableApps(): List<LaunchableApp> {
+        val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        val resolveInfos = runCatching {
+            packageManager.queryIntentActivities(intent, 0)
+        }.getOrDefault(emptyList())
+        return resolveInfos
+            .mapNotNull { info ->
+                val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
+                if (pkg == packageName) return@mapNotNull null
+                val label = runCatching { info.loadLabel(packageManager).toString() }
+                    .getOrDefault(pkg)
+                LaunchableApp(packageName = pkg, label = label)
+            }
+            .distinctBy { it.packageName }
+            .sortedBy { it.label.lowercase() }
     }
 }

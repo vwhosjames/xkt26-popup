@@ -19,6 +19,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import dev.xkt26.popup.R
@@ -30,6 +31,7 @@ import dev.xkt26.popup.ui.MainActivity
 class ConnectionListenerService : Service() {
 
     private var receiverRegistered = false
+    private var lowBatteryAlertSentThisSession = false
     private val mainHandler = Handler(Looper.getMainLooper())
     private val pendingBatteryChecks = mutableListOf<Runnable>()
 
@@ -79,6 +81,7 @@ class ConnectionListenerService : Service() {
                             )
                         )
                         app.overlayController.updateBattery(normalized)
+                        maybeNotifyLowBattery(app, normalized)
                     }
                 }
             }
@@ -94,6 +97,7 @@ class ConnectionListenerService : Service() {
         val battery = app.bluetoothMonitor.readBatteryLevel(device)
 
         if (app.coordinator.matchesTarget(deviceName, device.address, settings.selectedTargetAddress)) {
+            val isFreshSession = !app.liveState.value.connected
             app.updateLiveState(
                 LiveTargetState(
                     connected = true,
@@ -102,6 +106,12 @@ class ConnectionListenerService : Service() {
                     batteryPercent = battery
                 )
             )
+            if (isFreshSession) {
+                lowBatteryAlertSentThisSession = false
+                app.settingsStore.update { it.copy(lastConnectedAtMillis = System.currentTimeMillis()) }
+                runConnectAutomations(app)
+            }
+            maybeNotifyLowBattery(app, battery)
             scheduleBatteryRefreshes(app, device, deviceName)
         }
 
@@ -130,9 +140,74 @@ class ConnectionListenerService : Service() {
         val settings = app.settingsStore.settings.value
         if (app.coordinator.matchesTarget(deviceName, device.address, settings.selectedTargetAddress)) {
             cancelBatteryRefreshes()
+            lowBatteryAlertSentThisSession = false
+            app.findTonePlayer.stop()
+            if (settings.safeVolumeOnDisconnect) {
+                val maxVol = app.audioEffectsController.getMaxMediaVolume()
+                val safeVol = (maxVol * 0.15f).toInt().coerceAtLeast(0)
+                if (app.audioEffectsController.getMediaVolume() > safeVol) {
+                    app.audioEffectsController.setMediaVolume(safeVol)
+                }
+            }
             app.updateLiveState(LiveTargetState(connected = false))
             app.overlayController.dismiss()
         }
+    }
+
+    private fun runConnectAutomations(app: Xkt26Application) {
+        val settings = app.settingsStore.settings.value
+        app.audioEffectsController.applyPreset(settings.soundPreset)
+        if (settings.restoreVolumeOnConnect) {
+            val maxVol = app.audioEffectsController.getMaxMediaVolume()
+            val targetVol = (maxVol * settings.preferredConnectVolumePercent / 100f).toInt()
+            app.audioEffectsController.setMediaVolume(targetVol)
+        }
+        if (settings.autoPlayOnConnect) {
+            mainHandler.postDelayed({
+                app.audioEffectsController.sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+            }, 600L)
+        }
+        val pkg = settings.autoOpenPackage
+        if (!pkg.isNullOrBlank()) {
+            mainHandler.postDelayed({
+                runCatching {
+                    val launch = packageManager.getLaunchIntentForPackage(pkg)
+                        ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (launch != null) startActivity(launch)
+                }
+            }, 400L)
+        }
+    }
+
+    private fun maybeNotifyLowBattery(app: Xkt26Application, batteryPercent: Int?) {
+        val settings = app.settingsStore.settings.value
+        val shouldAlert = app.coordinator.shouldTriggerLowBatteryAlert(
+            batteryPercent = batteryPercent,
+            thresholdPercent = settings.lowBatteryThreshold,
+            enabled = settings.lowBatteryAlertEnabled,
+            alreadyAlertedThisSession = lowBatteryAlertSentThisSession
+        )
+        if (!shouldAlert || batteryPercent == null) return
+        if (!PermissionHelper.checkStatus(this).notificationsGranted) return
+
+        lowBatteryAlertSentThisSession = true
+        val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val openIntent = Intent(this, MainActivity::class.java)
+        val pendingIntent = PendingIntent.getActivity(
+            this,
+            1,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle("${settings.customTitle} battery low ($batteryPercent%)")
+            .setContentText("Place earbuds in the charging case soon.")
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setContentIntent(pendingIntent)
+            .build()
+        manager.notify(LOW_BATTERY_NOTIFICATION_ID, notification)
     }
 
     private fun scheduleBatteryRefreshes(
@@ -157,6 +232,7 @@ class ConnectionListenerService : Service() {
                     )
                 )
                 app.overlayController.updateBattery(freshBattery)
+                maybeNotifyLowBattery(app, freshBattery)
             }
             pendingBatteryChecks.add(task)
             mainHandler.postDelayed(task, delay)
@@ -244,6 +320,14 @@ class ConnectionListenerService : Service() {
             setShowBadge(false)
         }
         manager.createNotificationChannel(channel)
+        val alertChannel = NotificationChannel(
+            ALERT_CHANNEL_ID,
+            "Low Battery Alerts",
+            NotificationManager.IMPORTANCE_DEFAULT
+        ).apply {
+            description = "Notifies once when earbuds reach the low-battery threshold"
+        }
+        manager.createNotificationChannel(alertChannel)
     }
 
     private fun buildNotification(): Notification {
@@ -276,7 +360,9 @@ class ConnectionListenerService : Service() {
 
     companion object {
         private const val CHANNEL_ID = "xkt26_connection_listener"
+        private const val ALERT_CHANNEL_ID = "xkt26_low_battery_alert"
         private const val NOTIFICATION_ID = 1026
+        private const val LOW_BATTERY_NOTIFICATION_ID = 1027
         const val ACTION_BATTERY_LEVEL_CHANGED =
             "android.bluetooth.device.action.BATTERY_LEVEL_CHANGED"
         const val EXTRA_BATTERY_LEVEL = "android.bluetooth.device.extra.BATTERY_LEVEL"

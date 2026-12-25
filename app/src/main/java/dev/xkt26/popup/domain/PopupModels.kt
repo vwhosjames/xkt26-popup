@@ -27,12 +27,22 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val soundPreset: SoundPreset = SoundPreset.BALANCED,
     val autoDismissSeconds: Int = DEFAULT_AUTO_DISMISS_SECONDS,
-    val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS
+    val cooldownSeconds: Int = DEFAULT_COOLDOWN_SECONDS,
+    val lowBatteryAlertEnabled: Boolean = true,
+    val lowBatteryThreshold: Int = DEFAULT_LOW_BATTERY_THRESHOLD,
+    val restoreVolumeOnConnect: Boolean = false,
+    val preferredConnectVolumePercent: Int = 60,
+    val safeVolumeOnDisconnect: Boolean = false,
+    val autoPlayOnConnect: Boolean = false,
+    val autoOpenPackage: String? = null,
+    val autoOpenAppLabel: String? = null,
+    val lastConnectedAtMillis: Long? = null
 ) {
     companion object {
         const val DEFAULT_POPUP_TITLE = "Monster Airmars XKT26"
         const val DEFAULT_AUTO_DISMISS_SECONDS = 5
         const val DEFAULT_COOLDOWN_SECONDS = 10
+        const val DEFAULT_LOW_BATTERY_THRESHOLD = 20
     }
 }
 

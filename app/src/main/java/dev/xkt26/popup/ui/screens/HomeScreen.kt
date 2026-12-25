@@ -33,7 +33,10 @@ import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -42,10 +45,16 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +62,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.text.format.DateUtils
 import dev.xkt26.popup.domain.AppSettings
 import dev.xkt26.popup.domain.LiveTargetState
 import dev.xkt26.popup.domain.SoundPreset
@@ -66,11 +76,13 @@ fun HomeScreen(
     permissions: PermissionStatus,
     mediaVolume: Int,
     maxMediaVolume: Int,
+    isFindTonePlaying: Boolean,
     onVolumeChange: (Int) -> Unit,
     onPlayPause: () -> Unit,
     onPreviousTrack: () -> Unit,
     onNextTrack: () -> Unit,
     onSelectPreset: (SoundPreset) -> Unit,
+    onToggleFindTone: () -> Unit,
     onOpenControlsGuide: () -> Unit,
     onTestPopup: () -> Unit,
     onOpenSettings: () -> Unit,
@@ -80,6 +92,7 @@ fun HomeScreen(
     onRequestBatteryOptimization: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var showFindWarning by remember { mutableStateOf(false) }
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -179,7 +192,17 @@ fun HomeScreen(
                                 text = if (liveState.connected) {
                                     "Connected"
                                 } else {
-                                    "Waiting for paired target"
+                                    val lastSeen = settings.lastConnectedAtMillis
+                                    if (lastSeen != null) {
+                                        val rel = DateUtils.getRelativeTimeSpanString(
+                                            lastSeen,
+                                            System.currentTimeMillis(),
+                                            DateUtils.MINUTE_IN_MILLIS
+                                        )
+                                        "Last connected: $rel"
+                                    } else {
+                                        "Waiting for paired target"
+                                    }
                                 },
                                 fontSize = 13.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -349,6 +372,35 @@ fun HomeScreen(
                             )
                         }
                     }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (isFindTonePlaying) {
+                                onToggleFindTone()
+                            } else {
+                                showFindWarning = true
+                            }
+                        },
+                        enabled = liveState.connected || isFindTonePlaying,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isFindTonePlaying) {
+                                Icons.Rounded.Stop
+                            } else {
+                                Icons.Rounded.NotificationsActive
+                            },
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isFindTonePlaying) "Stop Find Sound" else "Play Find Sound",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
 
@@ -440,6 +492,31 @@ fun HomeScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
         }
+    }
+
+    if (showFindWarning) {
+        AlertDialog(
+            onDismissRequest = { showFindWarning = false },
+            title = { Text("Play Find Sound?") },
+            text = {
+                Text("This plays a loud high-pitched tone through your connected earbuds for up to 20 seconds. Make sure they are not in your ears.")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showFindWarning = false
+                        onToggleFindTone()
+                    }
+                ) {
+                    Text("Play Tone")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showFindWarning = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 }
 

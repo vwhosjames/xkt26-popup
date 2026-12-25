@@ -48,11 +48,17 @@ import dev.xkt26.popup.domain.PairedTarget
 import dev.xkt26.popup.domain.ThemeMode
 import kotlin.math.roundToInt
 
+data class LaunchableApp(
+    val packageName: String,
+    val label: String
+)
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
     bondedTargets: List<PairedTarget>,
+    launchableApps: List<LaunchableApp>,
     onBack: () -> Unit,
     onUpdateSettings: ((AppSettings) -> AppSettings) -> Unit,
     onToggleListener: (Boolean) -> Unit,
@@ -60,6 +66,7 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     var showTargetPicker by remember { mutableStateOf(false) }
+    var showAppPicker by remember { mutableStateOf(false) }
     var titleDraft by remember(settings.customTitle) { mutableStateOf(settings.customTitle) }
 
     Surface(
@@ -224,6 +231,94 @@ fun SettingsScreen(
                     shape = RoundedCornerShape(22.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
+                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
+                        Text(
+                            text = "Automation & Alerts",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                        )
+                        ToggleRow(
+                            title = "Low Battery Alert",
+                            subtitle = "Notify once per session at ≤ ${settings.lowBatteryThreshold}%",
+                            checked = settings.lowBatteryAlertEnabled,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(lowBatteryAlertEnabled = checked) }
+                            }
+                        )
+                        ToggleRow(
+                            title = "Restore Volume on Connect",
+                            subtitle = "Set media volume to ${settings.preferredConnectVolumePercent}%",
+                            checked = settings.restoreVolumeOnConnect,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(restoreVolumeOnConnect = checked) }
+                            }
+                        )
+                        if (settings.restoreVolumeOnConnect) {
+                            Slider(
+                                value = settings.preferredConnectVolumePercent.toFloat(),
+                                onValueChange = { value ->
+                                    onUpdateSettings {
+                                        it.copy(
+                                            preferredConnectVolumePercent = value.roundToInt().coerceIn(10, 100)
+                                        )
+                                    }
+                                },
+                                valueRange = 10f..100f,
+                                modifier = Modifier.padding(horizontal = 20.dp)
+                            )
+                        }
+                        ToggleRow(
+                            title = "Safe Volume on Disconnect",
+                            subtitle = "Cap phone speaker volume to 15% when earbuds disconnect",
+                            checked = settings.safeVolumeOnDisconnect,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(safeVolumeOnDisconnect = checked) }
+                            }
+                        )
+                        ToggleRow(
+                            title = "Auto-Play on Connect",
+                            subtitle = "Send play command after earbuds connect",
+                            checked = settings.autoPlayOnConnect,
+                            onCheckedChange = { checked ->
+                                onUpdateSettings { it.copy(autoPlayOnConnect = checked) }
+                            }
+                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { showAppPicker = true }
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Auto-Open App on Connect",
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
+                                Text(
+                                    text = settings.autoOpenAppLabel ?: "None",
+                                    fontSize = 12.sp,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Icon(
+                                imageVector = Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -344,6 +439,64 @@ fun SettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showTargetPicker = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    if (showAppPicker) {
+        AlertDialog(
+            onDismissRequest = { showAppPicker = false },
+            title = { Text("Auto-Open App on Connect") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                onUpdateSettings {
+                                    it.copy(autoOpenPackage = null, autoOpenAppLabel = null)
+                                }
+                                showAppPicker = false
+                            }
+                            .padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = settings.autoOpenPackage == null,
+                            onClick = null
+                        )
+                        Text("None", modifier = Modifier.padding(start = 8.dp))
+                    }
+
+                    launchableApps.forEach { app ->
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    onUpdateSettings {
+                                        it.copy(
+                                            autoOpenPackage = app.packageName,
+                                            autoOpenAppLabel = app.label
+                                        )
+                                    }
+                                    showAppPicker = false
+                                }
+                                .padding(vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            RadioButton(
+                                selected = settings.autoOpenPackage == app.packageName,
+                                onClick = null
+                            )
+                            Text(app.label, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showAppPicker = false }) {
                     Text("Close")
                 }
             }

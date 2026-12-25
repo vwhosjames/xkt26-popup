@@ -123,4 +123,16 @@ class PopupCoordinatorTest {
             )
         )
     }
+
+    @Test
+    fun triggersLowBatteryAlertOncePerSessionAtOrBelowThreshold() {
+        val coordinator = PopupCoordinator()
+
+        assertFalse(coordinator.shouldTriggerLowBatteryAlert(null, 20, enabled = true, alreadyAlertedThisSession = false))
+        assertFalse(coordinator.shouldTriggerLowBatteryAlert(30, 20, enabled = true, alreadyAlertedThisSession = false))
+        assertFalse(coordinator.shouldTriggerLowBatteryAlert(15, 20, enabled = false, alreadyAlertedThisSession = false))
+        assertFalse(coordinator.shouldTriggerLowBatteryAlert(15, 20, enabled = true, alreadyAlertedThisSession = true))
+        assertTrue(coordinator.shouldTriggerLowBatteryAlert(20, 20, enabled = true, alreadyAlertedThisSession = false))
+        assertTrue(coordinator.shouldTriggerLowBatteryAlert(10, 20, enabled = true, alreadyAlertedThisSession = false))
+    }
 }

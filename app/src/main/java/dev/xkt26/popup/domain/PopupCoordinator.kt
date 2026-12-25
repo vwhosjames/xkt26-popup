@@ -65,6 +65,16 @@ class PopupCoordinator(
         }
     }
 
+    fun shouldTriggerLowBatteryAlert(
+        batteryPercent: Int?,
+        thresholdPercent: Int,
+        enabled: Boolean,
+        alreadyAlertedThisSession: Boolean
+    ): Boolean {
+        if (!enabled || alreadyAlertedThisSession || batteryPercent == null) return false
+        return batteryPercent in 0..thresholdPercent.coerceIn(5, 50)
+    }
+
     companion object {
         private val DEFAULT_NAME_PATTERNS = listOf("xkt26", "monster")
     }

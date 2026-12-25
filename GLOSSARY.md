@@ -39,3 +39,19 @@ _Avoid_: Firmware EQ, ANC mode, earbuds DSP
 **Controls Guide**:
 The in-app reference sheet listing the **Paired Target**'s built-in touch gestures, LED indicator states, and factory reset steps.
 _Avoid_: Remote controls, button remapper
+
+**Battery Widget**:
+A compact home-screen card showing the **Paired Target**'s connection state and latest real **Battery Reading** without opening the app.
+_Avoid_: Shortcut, live tile
+
+**Low Battery Alert**:
+A single notification sent once per connection session when the **Paired Target**'s **Battery Reading** drops to or below the configured threshold (default 20%).
+_Avoid_: Battery alarm, spam warning
+
+**Find Sound**:
+A pulsing high-frequency tone played through the currently connected **Paired Target** to help locate misplaced earbuds within Bluetooth range.
+_Avoid_: GPS tracker, Bluetooth radar
+
+**Connect Automation**:
+Optional Android-side actions run when the **Paired Target** connects or disconnects, such as restoring volume/preset, auto-playing media, opening a chosen app, or lowering speaker volume on disconnect.
+_Avoid_: Firmware macro, earbuds script

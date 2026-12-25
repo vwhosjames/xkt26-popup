@@ -24,6 +24,12 @@ class SettingsStore(context: Context) {
             ?.takeIf { it.isNotBlank() }
             ?: AppSettings.DEFAULT_POPUP_TITLE
 
+        val lastConnected = if (prefs.contains(KEY_LAST_CONNECTED_AT)) {
+            prefs.getLong(KEY_LAST_CONNECTED_AT, 0L).takeIf { it > 0L }
+        } else {
+            null
+        }
+
         return AppSettings(
             popupEnabled = prefs.getBoolean(KEY_POPUP_ENABLED, true),
             listenerEnabled = prefs.getBoolean(KEY_LISTENER_ENABLED, true),
@@ -39,7 +45,19 @@ class SettingsStore(context: Context) {
             cooldownSeconds = prefs.getInt(
                 KEY_COOLDOWN_SECONDS,
                 AppSettings.DEFAULT_COOLDOWN_SECONDS
-            ).coerceIn(0, 60)
+            ).coerceIn(0, 60),
+            lowBatteryAlertEnabled = prefs.getBoolean(KEY_LOW_BATTERY_ALERT, true),
+            lowBatteryThreshold = prefs.getInt(
+                KEY_LOW_BATTERY_THRESHOLD,
+                AppSettings.DEFAULT_LOW_BATTERY_THRESHOLD
+            ).coerceIn(5, 50),
+            restoreVolumeOnConnect = prefs.getBoolean(KEY_RESTORE_VOLUME, false),
+            preferredConnectVolumePercent = prefs.getInt(KEY_PREFERRED_VOLUME, 60).coerceIn(10, 100),
+            safeVolumeOnDisconnect = prefs.getBoolean(KEY_SAFE_VOLUME_DISCONNECT, false),
+            autoPlayOnConnect = prefs.getBoolean(KEY_AUTO_PLAY, false),
+            autoOpenPackage = prefs.getString(KEY_AUTO_OPEN_PKG, null),
+            autoOpenAppLabel = prefs.getString(KEY_AUTO_OPEN_LABEL, null),
+            lastConnectedAtMillis = lastConnected
         )
     }
 
@@ -55,6 +73,21 @@ class SettingsStore(context: Context) {
             .putString(KEY_SOUND_PRESET, next.soundPreset.name)
             .putInt(KEY_AUTO_DISMISS_SECONDS, next.autoDismissSeconds.coerceIn(2, 15))
             .putInt(KEY_COOLDOWN_SECONDS, next.cooldownSeconds.coerceIn(0, 60))
+            .putBoolean(KEY_LOW_BATTERY_ALERT, next.lowBatteryAlertEnabled)
+            .putInt(KEY_LOW_BATTERY_THRESHOLD, next.lowBatteryThreshold.coerceIn(5, 50))
+            .putBoolean(KEY_RESTORE_VOLUME, next.restoreVolumeOnConnect)
+            .putInt(KEY_PREFERRED_VOLUME, next.preferredConnectVolumePercent.coerceIn(10, 100))
+            .putBoolean(KEY_SAFE_VOLUME_DISCONNECT, next.safeVolumeOnDisconnect)
+            .putBoolean(KEY_AUTO_PLAY, next.autoPlayOnConnect)
+            .putString(KEY_AUTO_OPEN_PKG, next.autoOpenPackage)
+            .putString(KEY_AUTO_OPEN_LABEL, next.autoOpenAppLabel)
+            .apply {
+                if (next.lastConnectedAtMillis != null) {
+                    putLong(KEY_LAST_CONNECTED_AT, next.lastConnectedAtMillis)
+                } else {
+                    remove(KEY_LAST_CONNECTED_AT)
+                }
+            }
             .apply()
         _settings.value = load()
     }
@@ -70,5 +103,14 @@ class SettingsStore(context: Context) {
         private const val KEY_SOUND_PRESET = "sound_preset"
         private const val KEY_AUTO_DISMISS_SECONDS = "auto_dismiss_seconds"
         private const val KEY_COOLDOWN_SECONDS = "cooldown_seconds"
+        private const val KEY_LOW_BATTERY_ALERT = "low_battery_alert"
+        private const val KEY_LOW_BATTERY_THRESHOLD = "low_battery_threshold"
+        private const val KEY_RESTORE_VOLUME = "restore_volume"
+        private const val KEY_PREFERRED_VOLUME = "preferred_volume"
+        private const val KEY_SAFE_VOLUME_DISCONNECT = "safe_volume_disconnect"
+        private const val KEY_AUTO_PLAY = "auto_play"
+        private const val KEY_AUTO_OPEN_PKG = "auto_open_pkg"
+        private const val KEY_AUTO_OPEN_LABEL = "auto_open_label"
+        private const val KEY_LAST_CONNECTED_AT = "last_connected_at"
     }
 }
