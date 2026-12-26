@@ -79,6 +79,9 @@ class MainActivity : ComponentActivity() {
                 app.audioEffectsController.getMaxMediaVolume()
             }
             var isFindTonePlaying by remember { mutableStateOf(app.findTonePlayer.isPlaying()) }
+            var eqStatusText by remember {
+                mutableStateOf(app.audioEffectsController.applyPreset(settings.soundPreset).engineLabel)
+            }
             val launchableApps = remember(route) {
                 if (route == AppRoute.SETTINGS) loadLaunchableApps() else emptyList()
             }
@@ -99,6 +102,7 @@ class MainActivity : ComponentActivity() {
                             permissions = permissions,
                             mediaVolume = mediaVolume,
                             maxMediaVolume = maxMediaVolume,
+                            eqStatusText = eqStatusText,
                             isFindTonePlaying = isFindTonePlaying,
                             onVolumeChange = { level ->
                                 mediaVolume = level
@@ -109,7 +113,14 @@ class MainActivity : ComponentActivity() {
                             onNextTrack = { app.audioEffectsController.nextTrack() },
                             onSelectPreset = { preset ->
                                 app.settingsStore.update { it.copy(soundPreset = preset) }
-                                app.audioEffectsController.applyPreset(preset)
+                                eqStatusText = app.audioEffectsController.applyPreset(preset).engineLabel
+                            },
+                            onOpenSystemEq = {
+                                runCatching {
+                                    startActivity(app.audioEffectsController.systemEqualizerIntent())
+                                }.onFailure {
+                                    eqStatusText = "System EQ panel not available on this phone"
+                                }
                             },
                             onToggleFindTone = {
                                 if (app.findTonePlayer.isPlaying()) {

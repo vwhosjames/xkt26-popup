@@ -76,12 +76,14 @@ fun HomeScreen(
     permissions: PermissionStatus,
     mediaVolume: Int,
     maxMediaVolume: Int,
+    eqStatusText: String,
     isFindTonePlaying: Boolean,
     onVolumeChange: (Int) -> Unit,
     onPlayPause: () -> Unit,
     onPreviousTrack: () -> Unit,
     onNextTrack: () -> Unit,
     onSelectPreset: (SoundPreset) -> Unit,
+    onOpenSystemEq: () -> Unit,
     onToggleFindTone: () -> Unit,
     onOpenControlsGuide: () -> Unit,
     onTestPopup: () -> Unit,
@@ -358,18 +360,50 @@ fun HomeScreen(
                         )
                     }
 
+                    // 2x2 grid so all 4 Sound Presets fit cleanly without horizontal clipping
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val presets = SoundPreset.entries
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            presets.take(2).forEach { preset ->
+                                FilterChip(
+                                    selected = settings.soundPreset == preset,
+                                    onClick = { onSelectPreset(preset) },
+                                    label = { Text(preset.label) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            presets.drop(2).forEach { preset ->
+                                FilterChip(
+                                    selected = settings.soundPreset == preset,
+                                    onClick = { onSelectPreset(preset) },
+                                    label = { Text(preset.label) },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        SoundPreset.entries.forEach { preset ->
-                            FilterChip(
-                                selected = settings.soundPreset == preset,
-                                onClick = { onSelectPreset(preset) },
-                                label = { Text(preset.label) }
-                            )
+                        Text(
+                            text = eqStatusText,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = onOpenSystemEq) {
+                            Text("System EQ", fontSize = 12.sp)
                         }
                     }
 

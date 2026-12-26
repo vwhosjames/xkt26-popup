@@ -7,6 +7,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.bluetooth.BluetoothA2dp
+import android.bluetooth.BluetoothAdapter
 import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothHeadset
 import android.bluetooth.BluetoothProfile
@@ -39,6 +40,22 @@ class ConnectionListenerService : Service() {
         @SuppressLint("MissingPermission")
         override fun onReceive(context: Context, intent: Intent) {
             val app = application as Xkt26Application
+            if (intent.action == BluetoothAdapter.ACTION_STATE_CHANGED) {
+                val state = intent.getIntExtra(BluetoothAdapter.EXTRA_STATE, BluetoothAdapter.ERROR)
+                if (state == BluetoothAdapter.STATE_OFF || state == BluetoothAdapter.STATE_TURNING_OFF) {
+                    cancelBatteryRefreshes()
+                    lowBatteryAlertSentThisSession = false
+                    app.findTonePlayer.stop()
+                    app.updateLiveState(LiveTargetState(connected = false))
+                    app.overlayController.dismiss()
+                } else if (state == BluetoothAdapter.STATE_ON) {
+                    app.updateLiveState(
+                        app.bluetoothMonitor.findConnectedTargetState(app.settingsStore.settings.value)
+                    )
+                }
+                return
+            }
+
             val device = intent.bluetoothDeviceExtra() ?: return
             val deviceName = runCatching { device.name }.getOrNull()
             val settings = app.settingsStore.settings.value
@@ -294,6 +311,7 @@ class ConnectionListenerService : Service() {
     private fun registerBluetoothReceiver() {
         if (receiverRegistered) return
         val filter = IntentFilter().apply {
+            addAction(BluetoothAdapter.ACTION_STATE_CHANGED)
             addAction(BluetoothDevice.ACTION_ACL_CONNECTED)
             addAction(BluetoothDevice.ACTION_ACL_DISCONNECTED)
             addAction(BluetoothA2dp.ACTION_CONNECTION_STATE_CHANGED)

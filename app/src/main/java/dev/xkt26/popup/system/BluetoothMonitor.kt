@@ -35,6 +35,9 @@ class BluetoothMonitor(
 
     @SuppressLint("MissingPermission")
     fun findConnectedTargetState(settings: AppSettings): LiveTargetState {
+        if (!isBluetoothEnabled()) {
+            return LiveTargetState(connected = false)
+        }
         if (!PermissionHelper.checkStatus(context).bluetoothConnectGranted) {
             return LiveTargetState(connected = false)
         }
