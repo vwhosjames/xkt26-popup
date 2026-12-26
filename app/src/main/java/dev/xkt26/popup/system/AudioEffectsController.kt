@@ -8,6 +8,7 @@ import android.media.audiofx.BassBoost
 import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.os.Build
+import android.provider.Settings
 import android.view.KeyEvent
 import dev.xkt26.popup.domain.SoundPreset
 
@@ -46,14 +47,19 @@ class AudioEffectsController(private val context: Context) {
     fun nextTrack() = sendMediaKey(KeyEvent.KEYCODE_MEDIA_NEXT)
     fun previousTrack() = sendMediaKey(KeyEvent.KEYCODE_MEDIA_PREVIOUS)
 
-    fun systemEqualizerIntent(): Intent {
-        return Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+    fun isMusicPlaying(): Boolean = audioManager.isMusicActive
+
+    fun systemEqualizerIntents(): List<Intent> = listOf(
+        Intent("com.miui.misound.DIRAC_EQUALIZER").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent("miui.intent.action.DOLBY_GEQ_SETTING").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
             putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
             putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
             putExtra(AudioEffect.EXTRA_AUDIO_SESSION, 0)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-    }
+        },
+        Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
 
     /**
      * Applies a clearly audible preset curve on global audio output session 0.
@@ -90,7 +96,7 @@ class AudioEffectsController(private val context: Context) {
         } else {
             EqApplyResult(
                 active = false,
-                engineLabel = "Blocked by HyperOS/app — tap System EQ"
+                engineLabel = "Global EQ blocked by HyperOS — use System EQ"
             )
         }
     }

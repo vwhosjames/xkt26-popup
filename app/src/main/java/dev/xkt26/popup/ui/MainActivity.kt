@@ -1,18 +1,23 @@
 package dev.xkt26.popup.ui
 
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -78,12 +83,45 @@ class MainActivity : ComponentActivity() {
             val maxMediaVolume = remember {
                 app.audioEffectsController.getMaxMediaVolume()
             }
+            var isPlaying by remember {
+                mutableStateOf(app.audioEffectsController.isMusicPlaying())
+            }
             var isFindTonePlaying by remember { mutableStateOf(app.findTonePlayer.isPlaying()) }
             var eqStatusText by remember {
                 mutableStateOf(app.audioEffectsController.applyPreset(settings.soundPreset).engineLabel)
             }
             val launchableApps = remember(route) {
                 if (route == AppRoute.SETTINGS) loadLaunchableApps() else emptyList()
+            }
+
+            // Real-time sync when hardware Volume Up/Down buttons are pressed
+            DisposableEffect(Unit) {
+                val volumeReceiver = object : BroadcastReceiver() {
+                    override fun onReceive(context: Context?, intent: Intent?) {
+                        mediaVolume = app.audioEffectsController.getMediaVolume()
+                    }
+                }
+                val filter = IntentFilter("android.media.VOLUME_CHANGED_ACTION")
+                ContextCompat.registerReceiver(
+                    this@MainActivity,
+                    volumeReceiver,
+                    filter,
+                    ContextCompat.RECEIVER_NOT_EXPORTED
+                )
+                onDispose {
+                    runCatching { unregisterReceiver(volumeReceiver) }
+                }
+            }
+
+            // Keep Play/Pause state and Volume slider synced while Home is visible
+            LaunchedEffect(route) {
+                if (route == AppRoute.HOME) {
+                    while (true) {
+                        isPlaying = app.audioEffectsController.isMusicPlaying()
+                        mediaVolume = app.audioEffectsController.getMediaVolume()
+                        delay(500L)
+                    }
+                }
             }
 
             LaunchedEffect(showInAppPreview, settings.autoDismissSeconds) {
@@ -102,13 +140,17 @@ class MainActivity : ComponentActivity() {
                             permissions = permissions,
                             mediaVolume = mediaVolume,
                             maxMediaVolume = maxMediaVolume,
+                            isPlaying = isPlaying,
                             eqStatusText = eqStatusText,
                             isFindTonePlaying = isFindTonePlaying,
                             onVolumeChange = { level ->
                                 mediaVolume = level
                                 app.audioEffectsController.setMediaVolume(level)
                             },
-                            onPlayPause = { app.audioEffectsController.playPause() },
+                            onPlayPause = {
+                                app.audioEffectsController.playPause()
+                                isPlaying = !isPlaying
+                            },
                             onPreviousTrack = { app.audioEffectsController.previousTrack() },
                             onNextTrack = { app.audioEffectsController.nextTrack() },
                             onSelectPreset = { preset ->
@@ -116,10 +158,11 @@ class MainActivity : ComponentActivity() {
                                 eqStatusText = app.audioEffectsController.applyPreset(preset).engineLabel
                             },
                             onOpenSystemEq = {
-                                runCatching {
-                                    startActivity(app.audioEffectsController.systemEqualizerIntent())
-                                }.onFailure {
-                                    eqStatusText = "System EQ panel not available on this phone"
+                                val launched = app.audioEffectsController.systemEqualizerIntents().any { intent ->
+                                    runCatching { startActivity(intent) }.isSuccess
+                                }
+                                if (!launched) {
+                                    eqStatusText = "Sound settings not available on this phone"
                                 }
                             },
                             onToggleFindTone = {

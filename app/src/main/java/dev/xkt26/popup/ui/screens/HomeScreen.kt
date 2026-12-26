@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Settings
@@ -76,6 +77,7 @@ fun HomeScreen(
     permissions: PermissionStatus,
     mediaVolume: Int,
     maxMediaVolume: Int,
+    isPlaying: Boolean,
     eqStatusText: String,
     isFindTonePlaying: Boolean,
     onVolumeChange: (Int) -> Unit,
@@ -322,8 +324,12 @@ fun HomeScreen(
                                 .background(MaterialTheme.colorScheme.surfaceVariant)
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.PlayArrow,
-                                contentDescription = "Play or pause",
+                                imageVector = if (isPlaying) {
+                                    Icons.Rounded.Pause
+                                } else {
+                                    Icons.Rounded.PlayArrow
+                                },
+                                contentDescription = if (isPlaying) "Pause" else "Play",
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
