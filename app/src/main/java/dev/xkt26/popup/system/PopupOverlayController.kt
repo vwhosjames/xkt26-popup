@@ -43,10 +43,12 @@ class PopupOverlayController(private val context: Context) {
 
     private var overlayView: ComposeView? = null
     private var overlayLifecycleOwner: OverlayLifecycleOwner? = null
+    private var overlayVisible by mutableStateOf(false)
     private var currentTitle by mutableStateOf("")
     private var currentBattery by mutableStateOf<Int?>(null)
     private var currentThemeMode by mutableStateOf(ThemeMode.SYSTEM)
     private var dismissRunnable: Runnable? = null
+    private var removeViewRunnable: Runnable? = null
 
     fun isScreenUnlocked(): Boolean {
         val keyguard = context.getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
@@ -64,13 +66,19 @@ class PopupOverlayController(private val context: Context) {
         if (!hasOverlayPermission() || !isScreenUnlocked()) return false
 
         mainHandler.post {
+            // Cancel any pending removal if re-triggered mid-exit (interruptible)
+            removeViewRunnable?.let { mainHandler.removeCallbacks(it) }
+            removeViewRunnable = null
+
             currentTitle = title
             currentBattery = batteryPercent
             currentThemeMode = themeMode
 
             if (overlayView == null) {
+                overlayVisible = false
                 attachOverlay(autoDismissSeconds)
             } else {
+                overlayVisible = true
                 scheduleAutoDismiss(autoDismissSeconds)
             }
         }
@@ -87,12 +95,22 @@ class PopupOverlayController(private val context: Context) {
         mainHandler.post {
             dismissRunnable?.let { mainHandler.removeCallbacks(it) }
             dismissRunnable = null
-            overlayView?.let { view ->
-                runCatching { windowManager.removeView(view) }
+            if (overlayView == null) return@post
+
+            // Trigger symmetric exit animation (180ms) before detaching WindowManager view
+            overlayVisible = false
+            removeViewRunnable?.let { mainHandler.removeCallbacks(it) }
+            val teardown = Runnable {
+                overlayView?.let { view ->
+                    runCatching { windowManager.removeView(view) }
+                }
+                overlayLifecycleOwner?.destroy()
+                overlayView = null
+                overlayLifecycleOwner = null
+                removeViewRunnable = null
             }
-            overlayLifecycleOwner?.destroy()
-            overlayView = null
-            overlayLifecycleOwner = null
+            removeViewRunnable = teardown
+            mainHandler.postDelayed(teardown, 200L)
         }
     }
 
@@ -105,10 +123,9 @@ class PopupOverlayController(private val context: Context) {
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
-                var visible by remember { mutableStateOf(false) }
                 LaunchedEffect(Unit) {
                     delay(16)
-                    visible = true
+                    overlayVisible = true
                 }
 
                 Xkt26Theme(themeMode = currentThemeMode) {
@@ -124,7 +141,7 @@ class PopupOverlayController(private val context: Context) {
                         ConnectionPopupCard(
                             title = currentTitle,
                             batteryPercent = currentBattery,
-                            visible = visible,
+                            visible = overlayVisible,
                             onDismiss = { dismiss() },
                             modifier = Modifier
                                 .padding(horizontal = 12.dp, vertical = 18.dp)

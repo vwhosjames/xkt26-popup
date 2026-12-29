@@ -564,13 +564,22 @@ private fun ActionBentoTile(
 ) {
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
-    val borderColor = if (accent) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    val bgColor by animateColorAsState(
+        targetValue = if (accent) MonsterCyanSoft else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(durationMillis = 150),
+        label = "action_tile_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (accent) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+        animationSpec = tween(durationMillis = 150),
+        label = "action_tile_border"
+    )
     Column(
         modifier = modifier
             .pressScale(interactionSource, pressedScale = 0.96f)
             .height(92.dp)
             .clip(RoundedCornerShape(DesignTokens.TileRadius))
-            .background(if (accent) MonsterCyanSoft else MaterialTheme.colorScheme.surface)
+            .background(bgColor)
             .border(1.dp, borderColor, RoundedCornerShape(DesignTokens.TileRadius))
             .clickable(
                 interactionSource = interactionSource,

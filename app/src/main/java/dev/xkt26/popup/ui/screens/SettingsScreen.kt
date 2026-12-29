@@ -1,5 +1,7 @@
 package dev.xkt26.popup.ui.screens
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -528,19 +530,28 @@ private fun BentoToggleTile(
 ) {
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
-    val bg = if (checked) {
-        Brush.linearGradient(listOf(MonsterCyanSoft, MaterialTheme.colorScheme.surface))
-    } else {
-        Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface))
-    }
-    val borderColor = if (checked) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    val tintTop by animateColorAsState(
+        targetValue = if (checked) MonsterCyanSoft else MaterialTheme.colorScheme.surface,
+        animationSpec = tween(durationMillis = 150),
+        label = "bento_tile_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+        animationSpec = tween(durationMillis = 150),
+        label = "bento_tile_border"
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = tween(durationMillis = 150),
+        label = "bento_tile_icon"
+    )
 
     Column(
         modifier = modifier
             .pressScale(interactionSource, pressedScale = 0.96f)
             .height(106.dp)
             .clip(RoundedCornerShape(DesignTokens.TileRadius))
-            .background(bg)
+            .background(Brush.linearGradient(listOf(tintTop, MaterialTheme.colorScheme.surface)))
             .border(1.dp, borderColor, RoundedCornerShape(DesignTokens.TileRadius))
             .clickable(
                 interactionSource = interactionSource,
@@ -560,7 +571,7 @@ private fun BentoToggleTile(
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = iconTint,
                 modifier = Modifier.size(21.dp)
             )
             StatusBadge(on = checked)
