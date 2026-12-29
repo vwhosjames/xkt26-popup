@@ -4,6 +4,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,14 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xkt26.popup.ui.theme.MonsterCyanSoft
 
 /**
- * Unmistakable iOS-style cyan toggle with explicit ON/OFF visual separation
- * (white knob on right + glowing cyan track when ON; muted knob on left when OFF).
+ * Unmistakable iOS-style cyan toggle with explicit ON/OFF visual separation,
+ * GPU-friendly press feedback, and subtle haptic confirmation.
  */
 @Composable
 fun CyanSwitch(
@@ -43,17 +46,24 @@ fun CyanSwitch(
     showBadge: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
     val trackColor by animateColorAsState(
         targetValue = if (checked) MaterialTheme.colorScheme.primary else Color(0xFF2A2F38),
+        animationSpec = tween(durationMillis = 160),
         label = "switch_track"
     )
     val knobColor by animateColorAsState(
         targetValue = if (checked) Color.White else Color(0xFFB8C0CC),
+        animationSpec = tween(durationMillis = 160),
         label = "switch_knob"
     )
     val knobOffset by animateDpAsState(
         targetValue = if (checked) 22.dp else 3.dp,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium
+        ),
         label = "switch_offset"
     )
 
@@ -67,6 +77,7 @@ fun CyanSwitch(
         }
         Box(
             modifier = Modifier
+                .pressScale(interactionSource, pressedScale = 0.94f)
                 .width(48.dp)
                 .height(28.dp)
                 .clip(RoundedCornerShape(999.dp))
@@ -77,9 +88,12 @@ fun CyanSwitch(
                     shape = RoundedCornerShape(999.dp)
                 )
                 .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
+                    interactionSource = interactionSource,
                     indication = null
-                ) { onCheckedChange(!checked) },
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onCheckedChange(!checked)
+                },
             contentAlignment = Alignment.CenterStart
         ) {
             Box(
@@ -95,10 +109,15 @@ fun CyanSwitch(
 
 @Composable
 fun StatusBadge(on: Boolean) {
+    val bgColor by animateColorAsState(
+        targetValue = if (on) MonsterCyanSoft else Color(0x14FFFFFF),
+        animationSpec = tween(durationMillis = 150),
+        label = "badge_bg"
+    )
     Box(
         modifier = Modifier
             .clip(RoundedCornerShape(999.dp))
-            .background(if (on) MonsterCyanSoft else Color(0x14FFFFFF))
+            .background(bgColor)
             .padding(horizontal = 7.dp, vertical = 2.dp)
     ) {
         Text(

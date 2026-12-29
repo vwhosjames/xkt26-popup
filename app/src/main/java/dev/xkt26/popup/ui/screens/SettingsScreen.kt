@@ -3,6 +3,7 @@ package dev.xkt26.popup.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -48,6 +49,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,6 +59,8 @@ import dev.xkt26.popup.domain.PairedTarget
 import dev.xkt26.popup.domain.ThemeMode
 import dev.xkt26.popup.ui.components.CyanSwitch
 import dev.xkt26.popup.ui.components.StatusBadge
+import dev.xkt26.popup.ui.components.pressScale
+import dev.xkt26.popup.ui.theme.DesignTokens
 import dev.xkt26.popup.ui.theme.MonsterCyanBorder
 import dev.xkt26.popup.ui.theme.MonsterCyanSoft
 import kotlin.math.roundToInt
@@ -521,6 +526,8 @@ private fun BentoToggleTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
     val bg = if (checked) {
         Brush.linearGradient(listOf(MonsterCyanSoft, MaterialTheme.colorScheme.surface))
     } else {
@@ -530,11 +537,18 @@ private fun BentoToggleTile(
 
     Column(
         modifier = modifier
+            .pressScale(interactionSource, pressedScale = 0.96f)
             .height(106.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(DesignTokens.TileRadius))
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
-            .clickable { onClick() }
+            .border(1.dp, borderColor, RoundedCornerShape(DesignTokens.TileRadius))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {

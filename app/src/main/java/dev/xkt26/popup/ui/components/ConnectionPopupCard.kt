@@ -1,15 +1,20 @@
 package dev.xkt26.popup.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,6 +34,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import dev.xkt26.popup.ui.theme.AlertRed
+import dev.xkt26.popup.ui.theme.DesignTokens
+import dev.xkt26.popup.ui.theme.MonsterCyan
 
 @Composable
 fun ConnectionPopupCard(
@@ -49,39 +58,59 @@ fun ConnectionPopupCard(
     modifier: Modifier = Modifier
 ) {
     val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val closeInteraction = remember { MutableInteractionSource() }
 
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(
-            initialOffsetY = { it },
+            initialOffsetY = { it / 2 },
             animationSpec = spring(
-                dampingRatio = Spring.DampingRatioLowBouncy,
+                dampingRatio = Spring.DampingRatioNoBouncy,
                 stiffness = Spring.StiffnessMediumLow
             )
-        ) + fadeIn(),
-        exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+        ) + scaleIn(
+            initialScale = 0.96f,
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
+        ) + fadeIn(animationSpec = tween(durationMillis = 180)),
+        exit = slideOutVertically(
+            targetOffsetY = { it / 2 },
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing)
+        ) + scaleOut(
+            targetScale = 0.97f,
+            animationSpec = tween(durationMillis = 180)
+        ) + fadeOut(animationSpec = tween(durationMillis = 160)),
         modifier = modifier
     ) {
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(
+                    width = 1.dp,
+                    color = if (isDark) Color(0x2834BEEC) else Color(0x18000000),
+                    shape = RoundedCornerShape(30.dp)
+                ),
             shape = RoundedCornerShape(30.dp),
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = if (isDark) 18.dp else 12.dp,
-            tonalElevation = 2.dp
+            shadowElevation = if (isDark) 20.dp else 14.dp,
+            tonalElevation = 1.dp
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 20.dp)
             ) {
-                // Close button (top-right, iOS style)
+                // Close button (top-right, iOS style with tactile press feedback)
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .size(30.dp)
+                        .pressScale(closeInteraction, pressedScale = 0.92f)
+                        .size(34.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { onDismiss() },
+                        .clickable(
+                            interactionSource = closeInteraction,
+                            indication = null
+                        ) { onDismiss() },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -143,8 +172,8 @@ fun ConnectionPopupCard(
 private fun BatteryIndicator(batteryPercent: Int?) {
     val fillColor = when {
         batteryPercent == null -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
-        batteryPercent <= 20 -> Color(0xFFFF453A)
-        else -> Color(0xFF34BEEC)
+        batteryPercent <= 20 -> AlertRed
+        else -> MonsterCyan
     }
     val fraction = ((batteryPercent ?: 0).coerceIn(0, 100)) / 100f
 
@@ -188,13 +217,14 @@ private fun BatteryIndicator(batteryPercent: Int?) {
 
         Text(
             text = if (batteryPercent != null) "$batteryPercent%" else "—",
+            style = DesignTokens.TabularNumberStyle,
             color = if (batteryPercent != null) {
                 MaterialTheme.colorScheme.onSurface
             } else {
                 MaterialTheme.colorScheme.onSurfaceVariant
             },
             fontSize = 14.sp,
-            fontWeight = FontWeight.Medium
+            fontWeight = FontWeight.SemiBold
         )
     }
 }

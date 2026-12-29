@@ -10,6 +10,14 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,7 +141,23 @@ class MainActivity : ComponentActivity() {
 
             Xkt26Theme(themeMode = settings.themeMode) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    when (route) {
+                    AnimatedContent(
+                        targetState = route,
+                        transitionSpec = {
+                            val forward = targetState.ordinal >= initialState.ordinal
+                            val enter = slideInHorizontally(
+                                animationSpec = tween(220, easing = FastOutSlowInEasing)
+                            ) { width -> if (forward) width / 5 else -width / 5 } +
+                                fadeIn(animationSpec = tween(180))
+                            val exit = slideOutHorizontally(
+                                animationSpec = tween(190, easing = FastOutSlowInEasing)
+                            ) { width -> if (forward) -width / 5 else width / 5 } +
+                                fadeOut(animationSpec = tween(150))
+                            enter togetherWith exit
+                        },
+                        label = "route_transition"
+                    ) { activeRoute ->
+                        when (activeRoute) {
                         AppRoute.HOME -> HomeScreen(
                             settings = settings,
                             liveState = liveState,
@@ -231,6 +255,7 @@ class MainActivity : ComponentActivity() {
                         AppRoute.CONTROLS_GUIDE -> ControlsGuideScreen(
                             onBack = { route = AppRoute.HOME }
                         )
+                        }
                     }
 
                     // Fallback in-app preview when overlay permission is not yet granted

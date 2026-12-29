@@ -1,11 +1,16 @@
 package dev.xkt26.popup.ui.screens
 
 import android.text.format.DateUtils
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -60,7 +65,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -73,6 +80,9 @@ import dev.xkt26.popup.domain.AppSettings
 import dev.xkt26.popup.domain.LiveTargetState
 import dev.xkt26.popup.domain.SoundPreset
 import dev.xkt26.popup.system.PermissionStatus
+import dev.xkt26.popup.ui.components.pressScale
+import dev.xkt26.popup.ui.theme.AlertRed
+import dev.xkt26.popup.ui.theme.DesignTokens
 import dev.xkt26.popup.ui.theme.MonsterCyanBorder
 import dev.xkt26.popup.ui.theme.MonsterCyanSoft
 import kotlin.math.roundToInt
@@ -376,6 +386,7 @@ fun HomeScreen(
                     )
                     Text(
                         text = "${(mediaVolume * 100f / maxMediaVolume.coerceAtLeast(1)).roundToInt()}%",
+                        style = DesignTokens.TabularNumberStyle,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary
@@ -449,6 +460,7 @@ fun HomeScreen(
                     )
                     Text(
                         text = "$grantedCount/4 OK",
+                        style = DesignTokens.TabularNumberStyle,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = if (grantedCount == 4) {
@@ -550,14 +562,24 @@ private fun ActionBentoTile(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
     val borderColor = if (accent) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
     Column(
         modifier = modifier
+            .pressScale(interactionSource, pressedScale = 0.96f)
             .height(92.dp)
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(DesignTokens.TileRadius))
             .background(if (accent) MonsterCyanSoft else MaterialTheme.colorScheme.surface)
-            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
-            .clickable(enabled = enabled) { onClick() }
+            .border(1.dp, borderColor, RoundedCornerShape(DesignTokens.TileRadius))
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled
+            ) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
             .padding(14.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
@@ -591,12 +613,26 @@ private fun BatteryRing(
 ) {
     val primary = MaterialTheme.colorScheme.primary
     val track = if (isDark) Color(0xFF232831) else Color(0xFFDDE5ED)
-    val sweep = ((percent ?: 0).coerceIn(0, 100) / 100f) * 360f
-    val ringColor = when {
+    val targetSweep = if (connected && percent != null) {
+        (percent.coerceIn(0, 100) / 100f) * 360f
+    } else {
+        0f
+    }
+    val animatedSweep by animateFloatAsState(
+        targetValue = targetSweep,
+        animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+        label = "battery_ring_sweep"
+    )
+    val targetRingColor = when {
         !connected || percent == null -> track
-        percent <= 20 -> Color(0xFFFF453A)
+        percent <= 20 -> AlertRed
         else -> primary
     }
+    val ringColor by animateColorAsState(
+        targetValue = targetRingColor,
+        animationSpec = tween(durationMillis = 250),
+        label = "battery_ring_color"
+    )
 
     Box(
         modifier = Modifier.size(62.dp),
@@ -610,11 +646,11 @@ private fun BatteryRing(
                 useCenter = false,
                 style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
             )
-            if (connected && percent != null && sweep > 0f) {
+            if (animatedSweep > 0f) {
                 drawArc(
                     color = ringColor,
                     startAngle = -90f,
-                    sweepAngle = sweep,
+                    sweepAngle = animatedSweep,
                     useCenter = false,
                     style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
                 )
@@ -622,6 +658,7 @@ private fun BatteryRing(
         }
         Text(
             text = if (connected && percent != null) "$percent%" else "—",
+            style = DesignTokens.TabularNumberStyle,
             fontSize = 14.sp,
             fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface

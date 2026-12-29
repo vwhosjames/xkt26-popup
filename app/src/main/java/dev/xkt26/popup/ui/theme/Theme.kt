@@ -2,17 +2,60 @@ package dev.xkt26.popup.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.xkt26.popup.domain.ThemeMode
 
 // Sampled directly from the Monster Airmars XKT26 charging case LED logo
 val MonsterCyan = Color(0xFF34BEEC)
 val MonsterCyanDark = Color(0xFF0E86B3)
-val MonsterCyanSoft = Color(0x2834BEEC)
+val MonsterCyanSoft = Color(0x2634BEEC)
 val MonsterCyanBorder = Color(0x5234BEEC)
+val AlertRed = Color(0xFFFF453A)
+
+object DesignTokens {
+    val CardRadius = 24.dp
+    val TileRadius = 20.dp
+    val ScreenHorizontalPadding = 18.dp
+    val BentoGap = 12.dp
+    val BorderAlphaDark = 0.08f
+    val BorderAlphaLight = 0.55f
+
+    val TabularNumberStyle = TextStyle(fontFeatureSettings = "tnum")
+}
+
+private val AppTypography = Typography(
+    headlineSmall = TextStyle(
+        fontSize = 26.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.5).sp,
+        lineHeight = 32.sp
+    ),
+    titleMedium = TextStyle(
+        fontSize = 15.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = (-0.1).sp,
+        lineHeight = 20.sp
+    ),
+    bodyMedium = TextStyle(
+        fontSize = 14.sp,
+        fontWeight = FontWeight.Normal,
+        lineHeight = 20.sp
+    ),
+    labelSmall = TextStyle(
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Medium,
+        letterSpacing = 0.3.sp,
+        lineHeight = 14.sp
+    )
+)
 
 private val DarkColors = darkColorScheme(
     primary = MonsterCyan,
@@ -51,6 +94,7 @@ fun Xkt26Theme(
 
     MaterialTheme(
         colorScheme = if (useDark) DarkColors else LightColors,
+        typography = AppTypography,
         content = content
     )
 }
