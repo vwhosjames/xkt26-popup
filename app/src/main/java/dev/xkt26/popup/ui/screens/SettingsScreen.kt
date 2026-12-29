@@ -1,5 +1,7 @@
 package dev.xkt26.popup.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -9,16 +11,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
-import androidx.compose.material.icons.rounded.BluetoothSearching
+import androidx.compose.material.icons.automirrored.rounded.BluetoothSearching
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -27,8 +32,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -40,12 +45,19 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.xkt26.popup.domain.AppSettings
 import dev.xkt26.popup.domain.PairedTarget
 import dev.xkt26.popup.domain.ThemeMode
+import dev.xkt26.popup.ui.components.CyanSwitch
+import dev.xkt26.popup.ui.components.StatusBadge
+import dev.xkt26.popup.ui.theme.MonsterCyanBorder
+import dev.xkt26.popup.ui.theme.MonsterCyanSoft
 import kotlin.math.roundToInt
 
 data class LaunchableApp(
@@ -75,7 +87,7 @@ fun SettingsScreen(
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
             TopAppBar(
-                title = { Text("Settings", fontWeight = FontWeight.SemiBold) },
+                title = { Text("Settings", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -93,254 +105,120 @@ fun SettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                    .padding(horizontal = 18.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                // 2x2 Bento Quick-Toggle Grid with explicit ON / OFF badges
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        ToggleRow(
-                            title = "Enable Connection Popup",
-                            subtitle = "Show floating card when target connects",
-                            checked = settings.popupEnabled,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings { it.copy(popupEnabled = checked) }
-                            }
-                        )
-                        ToggleRow(
-                            title = "Connection Listener",
-                            subtitle = "Keep background service active for HyperOS",
-                            checked = settings.listenerEnabled,
-                            onCheckedChange = onToggleListener
-                        )
-                    }
+                    BentoToggleTile(
+                        icon = Icons.Rounded.AutoAwesome,
+                        title = "Popup Card",
+                        subtitle = "On connect",
+                        checked = settings.popupEnabled,
+                        onClick = { onUpdateSettings { it.copy(popupEnabled = !it.popupEnabled) } },
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoToggleTile(
+                        icon = Icons.Rounded.Sensors,
+                        title = "Listener",
+                        subtitle = "HyperOS svc",
+                        checked = settings.listenerEnabled,
+                        onClick = { onToggleListener(!settings.listenerEnabled) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
 
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showTargetPicker = true }
-                                .padding(vertical = 4.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Paired Target",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = settings.selectedTargetName
-                                        ?: "Default (auto-match XKT26 / Monster)",
-                                    fontSize = 13.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                    BentoToggleTile(
+                        icon = Icons.Rounded.BatteryAlert,
+                        title = "Low Alert",
+                        subtitle = "At ≤ ${settings.lowBatteryThreshold}%",
+                        checked = settings.lowBatteryAlertEnabled,
+                        onClick = {
+                            onUpdateSettings {
+                                it.copy(lowBatteryAlertEnabled = !it.lowBatteryAlertEnabled)
                             }
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                    BentoToggleTile(
+                        icon = Icons.Rounded.MusicNote,
+                        title = "Auto-Play",
+                        subtitle = "On connect",
+                        checked = settings.autoPlayOnConnect,
+                        onClick = {
+                            onUpdateSettings { it.copy(autoPlayOnConnect = !it.autoPlayOnConnect) }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                // Automation Card with unmistakable CyanSwitch controls
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                        .padding(vertical = 8.dp)
+                ) {
+                    ToggleRow(
+                        title = "Restore Volume",
+                        subtitle = "Set media to ${settings.preferredConnectVolumePercent}% on connect",
+                        checked = settings.restoreVolumeOnConnect,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings { it.copy(restoreVolumeOnConnect = checked) }
                         }
-
-                        OutlinedTextField(
-                            value = titleDraft,
+                    )
+                    if (settings.restoreVolumeOnConnect) {
+                        Slider(
+                            value = settings.preferredConnectVolumePercent.toFloat(),
                             onValueChange = { value ->
-                                titleDraft = value
-                                onUpdateSettings { it.copy(customTitle = value) }
-                            },
-                            label = { Text("Popup Title") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = "Popup Theme",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                ThemeMode.entries.forEach { mode ->
-                                    FilterChip(
-                                        selected = settings.themeMode == mode,
-                                        onClick = {
-                                            onUpdateSettings { it.copy(themeMode = mode) }
-                                        },
-                                        label = {
-                                            Text(
-                                                when (mode) {
-                                                    ThemeMode.SYSTEM -> "System"
-                                                    ThemeMode.LIGHT -> "Light"
-                                                    ThemeMode.DARK -> "Dark"
-                                                }
-                                            )
-                                        }
+                                onUpdateSettings {
+                                    it.copy(
+                                        preferredConnectVolumePercent = value.roundToInt().coerceIn(10, 100)
                                     )
                                 }
-                            }
-                        }
-
-                        Column {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "Auto-dismiss",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = "${settings.autoDismissSeconds}s",
-                                    fontSize = 14.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Slider(
-                                value = settings.autoDismissSeconds.toFloat(),
-                                onValueChange = { value ->
-                                    onUpdateSettings {
-                                        it.copy(autoDismissSeconds = value.roundToInt().coerceIn(2, 15))
-                                    }
-                                },
-                                valueRange = 2f..15f,
-                                steps = 12
-                            )
-                        }
+                            },
+                            valueRange = 10f..100f,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            ),
+                            modifier = Modifier.padding(horizontal = 18.dp)
+                        )
                     }
-                }
-
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
-                    Column(modifier = Modifier.padding(vertical = 8.dp)) {
-                        Text(
-                            text = "Automation & Alerts",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
-                        )
-                        ToggleRow(
-                            title = "Low Battery Alert",
-                            subtitle = "Notify once per session at ≤ ${settings.lowBatteryThreshold}%",
-                            checked = settings.lowBatteryAlertEnabled,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings { it.copy(lowBatteryAlertEnabled = checked) }
-                            }
-                        )
-                        ToggleRow(
-                            title = "Restore Volume on Connect",
-                            subtitle = "Set media volume to ${settings.preferredConnectVolumePercent}%",
-                            checked = settings.restoreVolumeOnConnect,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings { it.copy(restoreVolumeOnConnect = checked) }
-                            }
-                        )
-                        if (settings.restoreVolumeOnConnect) {
-                            Slider(
-                                value = settings.preferredConnectVolumePercent.toFloat(),
-                                onValueChange = { value ->
-                                    onUpdateSettings {
-                                        it.copy(
-                                            preferredConnectVolumePercent = value.roundToInt().coerceIn(10, 100)
-                                        )
-                                    }
-                                },
-                                valueRange = 10f..100f,
-                                modifier = Modifier.padding(horizontal = 20.dp)
-                            )
+                    ToggleRow(
+                        title = "Safe Volume (15%)",
+                        subtitle = "Cap speaker volume on disconnect",
+                        checked = settings.safeVolumeOnDisconnect,
+                        onCheckedChange = { checked ->
+                            onUpdateSettings { it.copy(safeVolumeOnDisconnect = checked) }
                         }
-                        ToggleRow(
-                            title = "Safe Volume on Disconnect",
-                            subtitle = "Cap phone speaker volume to 15% when earbuds disconnect",
-                            checked = settings.safeVolumeOnDisconnect,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings { it.copy(safeVolumeOnDisconnect = checked) }
-                            }
-                        )
-                        ToggleRow(
-                            title = "Auto-Play on Connect",
-                            subtitle = "Send play command after earbuds connect",
-                            checked = settings.autoPlayOnConnect,
-                            onCheckedChange = { checked ->
-                                onUpdateSettings { it.copy(autoPlayOnConnect = checked) }
-                            }
-                        )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { showAppPicker = true }
-                                .padding(horizontal = 20.dp, vertical = 12.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "Auto-Open App on Connect",
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = settings.autoOpenAppLabel ?: "None",
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Icon(
-                                imageVector = Icons.Rounded.ChevronRight,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
-                ) {
+                    )
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { onOpenDiagnosticScan() }
-                            .padding(horizontal = 20.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            .clickable { showAppPicker = true }
+                            .padding(horizontal = 18.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.BluetoothSearching,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Diagnostic Scan",
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium,
+                                text = "Auto-Open App",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
-                                text = "Inspect raw BLE advertisements (read-only)",
+                                text = settings.autoOpenAppLabel ?: "None",
                                 fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -348,9 +226,157 @@ fun SettingsScreen(
                         Icon(
                             imageVector = Icons.Rounded.ChevronRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
+                }
+
+                // Target & Appearance Card
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { showTargetPicker = true }
+                            .padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Paired Target",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = settings.selectedTargetName
+                                    ?: "Default (auto-match XKT26 / Monster)",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = titleDraft,
+                        onValueChange = { value ->
+                            titleDraft = value
+                            onUpdateSettings { it.copy(customTitle = value) }
+                        },
+                        label = { Text("Popup Title") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = "Popup Theme",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ThemeMode.entries.forEach { mode ->
+                                FilterChip(
+                                    selected = settings.themeMode == mode,
+                                    onClick = { onUpdateSettings { it.copy(themeMode = mode) } },
+                                    label = {
+                                        Text(
+                                            when (mode) {
+                                                ThemeMode.SYSTEM -> "System"
+                                                ThemeMode.LIGHT -> "Light"
+                                                ThemeMode.DARK -> "Dark"
+                                            }
+                                        )
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    Column {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Auto-dismiss",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                text = "${settings.autoDismissSeconds}s",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Slider(
+                            value = settings.autoDismissSeconds.toFloat(),
+                            onValueChange = { value ->
+                                onUpdateSettings {
+                                    it.copy(autoDismissSeconds = value.roundToInt().coerceIn(2, 15))
+                                }
+                            },
+                            valueRange = 2f..15f,
+                            steps = 12,
+                            colors = SliderDefaults.colors(
+                                thumbColor = MaterialTheme.colorScheme.primary,
+                                activeTrackColor = MaterialTheme.colorScheme.primary
+                            )
+                        )
+                    }
+                }
+
+                // Diagnostic Scan Card
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
+                        .clickable { onOpenDiagnosticScan() }
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.BluetoothSearching,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Diagnostic Scan",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "BLE scan & JL_SPP probe (read-only)",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -369,20 +395,14 @@ fun SettingsScreen(
                             .fillMaxWidth()
                             .clickable {
                                 onUpdateSettings {
-                                    it.copy(
-                                        selectedTargetAddress = null,
-                                        selectedTargetName = null
-                                    )
+                                    it.copy(selectedTargetAddress = null, selectedTargetName = null)
                                 }
                                 showTargetPicker = false
                             }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(
-                            selected = settings.selectedTargetAddress == null,
-                            onClick = null
-                        )
+                        RadioButton(selected = settings.selectedTargetAddress == null, onClick = null)
                         Column(modifier = Modifier.padding(start = 8.dp)) {
                             Text("Default (Auto-match)")
                             Text(
@@ -410,10 +430,7 @@ fun SettingsScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             RadioButton(
-                                selected = settings.selectedTargetAddress.equals(
-                                    target.address,
-                                    ignoreCase = true
-                                ),
+                                selected = settings.selectedTargetAddress.equals(target.address, ignoreCase = true),
                                 onClick = null
                             )
                             Column(modifier = Modifier.padding(start = 8.dp)) {
@@ -438,9 +455,7 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showTargetPicker = false }) {
-                    Text("Close")
-                }
+                TextButton(onClick = { showTargetPicker = false }) { Text("Close") }
             }
         )
     }
@@ -455,18 +470,13 @@ fun SettingsScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                onUpdateSettings {
-                                    it.copy(autoOpenPackage = null, autoOpenAppLabel = null)
-                                }
+                                onUpdateSettings { it.copy(autoOpenPackage = null, autoOpenAppLabel = null) }
                                 showAppPicker = false
                             }
                             .padding(vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RadioButton(
-                            selected = settings.autoOpenPackage == null,
-                            onClick = null
-                        )
+                        RadioButton(selected = settings.autoOpenPackage == null, onClick = null)
                         Text("None", modifier = Modifier.padding(start = 8.dp))
                     }
 
@@ -496,11 +506,64 @@ fun SettingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { showAppPicker = false }) {
-                    Text("Close")
-                }
+                TextButton(onClick = { showAppPicker = false }) { Text("Close") }
             }
         )
+    }
+}
+
+@Composable
+private fun BentoToggleTile(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (checked) {
+        Brush.linearGradient(listOf(MonsterCyanSoft, MaterialTheme.colorScheme.surface))
+    } else {
+        Brush.linearGradient(listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface))
+    }
+    val borderColor = if (checked) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+
+    Column(
+        modifier = modifier
+            .height(106.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(bg)
+            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
+            .clickable { onClick() }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(21.dp)
+            )
+            StatusBadge(on = checked)
+        }
+        Column {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
     }
 }
 
@@ -515,15 +578,15 @@ private fun ToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
@@ -532,6 +595,6 @@ private fun ToggleRow(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        CyanSwitch(checked = checked, onCheckedChange = onCheckedChange)
     }
 }

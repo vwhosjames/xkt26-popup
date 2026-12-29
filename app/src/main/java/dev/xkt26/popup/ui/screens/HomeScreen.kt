@@ -1,6 +1,10 @@
 package dev.xkt26.popup.ui.screens
 
+import android.text.format.DateUtils
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,19 +19,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryStd
-import androidx.compose.material.icons.rounded.BluetoothConnected
-import androidx.compose.material.icons.rounded.BluetoothDisabled
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
@@ -35,19 +36,13 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -59,15 +54,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import android.text.format.DateUtils
+import dev.xkt26.popup.R
 import dev.xkt26.popup.domain.AppSettings
 import dev.xkt26.popup.domain.LiveTargetState
 import dev.xkt26.popup.domain.SoundPreset
 import dev.xkt26.popup.system.PermissionStatus
+import dev.xkt26.popup.ui.theme.MonsterCyanBorder
+import dev.xkt26.popup.ui.theme.MonsterCyanSoft
 import kotlin.math.roundToInt
 
 @Composable
@@ -97,6 +104,14 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     var showFindWarning by remember { mutableStateOf(false) }
+    val isDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val grantedCount = listOf(
+        permissions.bluetoothConnectGranted,
+        permissions.overlayGranted,
+        permissions.notificationsGranted,
+        permissions.batteryOptimizationIgnored
+    ).count { it }
+
     Surface(
         modifier = modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
@@ -107,9 +122,10 @@ fun HomeScreen(
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            // Bento Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -117,22 +133,30 @@ fun HomeScreen(
             ) {
                 Column {
                     Text(
-                        text = "XKT26 Popup",
+                        text = buildAnnotatedString {
+                            append("Monster ")
+                            withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) {
+                                append("XKT26")
+                            }
+                        },
                         fontSize = 26.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onBackground
                     )
                     Text(
-                        text = if (settings.selectedTargetName != null) {
-                            "Target: ${settings.selectedTargetName}"
-                        } else {
-                            "Target: Auto (XKT26 / Monster)"
-                        },
-                        fontSize = 13.sp,
+                        text = settings.selectedTargetName ?: "Auto-match XKT26 / Monster",
+                        fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                IconButton(onClick = onOpenSettings) {
+                IconButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .size(42.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = "Settings",
@@ -141,396 +165,323 @@ fun HomeScreen(
                 }
             }
 
-            // Live Paired Target Status Card
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+            // Bento Row 1: Battery Ring Tile + Hardware Preview Tile
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
+                BentoTile(
+                    accent = liveState.connected,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                        .weight(1f)
+                        .height(144.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (liveState.connected) Color(0x2234C759)
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (liveState.connected) {
-                                    Icons.Rounded.BluetoothConnected
-                                } else {
-                                    Icons.Rounded.BluetoothDisabled
-                                },
-                                contentDescription = null,
-                                tint = if (liveState.connected) {
-                                    Color(0xFF34C759)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                }
-                            )
-                        }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = if (liveState.connected) {
-                                    liveState.deviceName ?: settings.customTitle
-                                } else {
-                                    "Disconnected"
-                                },
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                            Text(
-                                text = if (liveState.connected) {
-                                    "Connected"
-                                } else {
-                                    val lastSeen = settings.lastConnectedAtMillis
-                                    if (lastSeen != null) {
-                                        val rel = DateUtils.getRelativeTimeSpanString(
-                                            lastSeen,
-                                            System.currentTimeMillis(),
-                                            DateUtils.MINUTE_IN_MILLIS
-                                        )
-                                        "Last connected: $rel"
-                                    } else {
-                                        "Waiting for paired target"
-                                    }
-                                },
-                                fontSize = 13.sp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = Icons.Rounded.BatteryStd,
-                                contentDescription = null,
-                                tint = if (liveState.batteryPercent != null) {
-                                    Color(0xFF34C759)
-                                } else {
-                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = "Battery Reading",
-                                fontSize = 14.sp,
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
+                    BatteryRing(
+                        percent = liveState.batteryPercent,
+                        connected = liveState.connected,
+                        isDark = isDark
+                    )
+                    Column {
                         Text(
-                            text = liveState.batteryPercent?.let { "$it%" } ?: "Not available",
-                            fontSize = 14.sp,
+                            text = if (liveState.connected) "Connected" else "Disconnected",
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
+                            color = if (liveState.connected) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
                         )
-                    }
-
-                    Button(
-                        onClick = onTestPopup,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                        val subtitle = if (liveState.connected) {
+                            "Earbuds HFP"
+                        } else {
+                            settings.lastConnectedAtMillis?.let { lastSeen ->
+                                DateUtils.getRelativeTimeSpanString(
+                                    lastSeen,
+                                    System.currentTimeMillis(),
+                                    DateUtils.MINUTE_IN_MILLIS
+                                ).toString()
+                            } ?: "Waiting..."
+                        }
                         Text(
-                            text = "Test Popup",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold
+                            text = subtitle,
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
                         )
                     }
                 }
-            }
 
-            // Quick Audio Controls & Android-side Sound Presets
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
+                BentoTile(
+                    accent = false,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .weight(1f)
+                        .height(144.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.GraphicEq,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Text(
-                            text = "Quick Audio & Sound Preset",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(onClick = onPreviousTrack) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipPrevious,
-                                contentDescription = "Previous track",
-                                tint = MaterialTheme.colorScheme.onSurface
+                        if (isDark) {
+                            Box(
+                                modifier = Modifier
+                                    .size(92.dp)
+                                    .background(
+                                        Brush.radialGradient(
+                                            colors = listOf(Color(0x3634BEEC), Color.Transparent)
+                                        )
+                                    )
                             )
                         }
-                        IconButton(
-                            onClick = onPlayPause,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                        ) {
-                            Icon(
-                                imageVector = if (isPlaying) {
-                                    Icons.Rounded.Pause
-                                } else {
-                                    Icons.Rounded.PlayArrow
-                                },
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        IconButton(onClick = onNextTrack) {
-                            Icon(
-                                imageVector = Icons.Rounded.SkipNext,
-                                contentDescription = "Next track",
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.VolumeUp,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Slider(
-                            value = mediaVolume.toFloat(),
-                            onValueChange = { onVolumeChange(it.roundToInt()) },
-                            valueRange = 0f..maxMediaVolume.coerceAtLeast(1).toFloat(),
-                            modifier = Modifier.weight(1f)
-                        )
-                        Text(
-                            text = "${(mediaVolume * 100f / maxMediaVolume.coerceAtLeast(1)).roundToInt()}%",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        Image(
+                            painter = painterResource(id = R.drawable.xkt26_earbuds),
+                            contentDescription = "Monster Airmars XKT26",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.height(74.dp)
                         )
                     }
-
-                    // 2x2 grid so all 4 Sound Presets fit cleanly without horizontal clipping
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val presets = SoundPreset.entries
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            presets.take(2).forEach { preset ->
-                                FilterChip(
-                                    selected = settings.soundPreset == preset,
-                                    onClick = { onSelectPreset(preset) },
-                                    label = { Text(preset.label) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            presets.drop(2).forEach { preset ->
-                                FilterChip(
-                                    selected = settings.soundPreset == preset,
-                                    onClick = { onSelectPreset(preset) },
-                                    label = { Text(preset.label) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
-                    }
-
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
-                            text = eqStatusText,
-                            fontSize = 11.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.weight(1f)
+                            text = "Case",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        TextButton(onClick = onOpenSystemEq) {
-                            Text("System EQ", fontSize = 12.sp)
-                        }
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            if (isFindTonePlaying) {
-                                onToggleFindTone()
-                            } else {
-                                showFindWarning = true
-                            }
-                        },
-                        enabled = liveState.connected || isFindTonePlaying,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(
-                            imageVector = if (isFindTonePlaying) {
-                                Icons.Rounded.Stop
-                            } else {
-                                Icons.Rounded.NotificationsActive
-                            },
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (isFindTonePlaying) "Stop Find Sound" else "Play Find Sound",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium
+                            text = "—",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             }
 
-            // Touch Controls & LED Guide Shortcut
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+            // Bento Row 2: Test Popup + Find Sound Action Tiles
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ActionBentoTile(
+                    icon = Icons.Rounded.PlayArrow,
+                    title = "Test Popup",
+                    subtitle = "Preview card",
+                    accent = false,
+                    enabled = true,
+                    onClick = onTestPopup,
+                    modifier = Modifier.weight(1f)
+                )
+                ActionBentoTile(
+                    icon = if (isFindTonePlaying) Icons.Rounded.Stop else Icons.Rounded.NotificationsActive,
+                    title = if (isFindTonePlaying) "Stop Ping" else "Find Sound",
+                    subtitle = if (isFindTonePlaying) "Playing..." else "20s loud ping",
+                    accent = isFindTonePlaying,
+                    enabled = liveState.connected || isFindTonePlaying,
+                    onClick = {
+                        if (isFindTonePlaying) {
+                            onToggleFindTone()
+                        } else {
+                            showFindWarning = true
+                        }
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Full-Width Media Control Deck
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    IconButton(
+                        onClick = onPreviousTrack,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = "Previous track",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(20.dp))
+                    IconButton(
+                        onClick = onPlayPause,
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primary)
+                    ) {
+                        Icon(
+                            imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                            contentDescription = if (isPlaying) "Pause" else "Play",
+                            tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(28.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(20.dp))
+                    IconButton(
+                        onClick = onNextTrack,
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = "Next track",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.VolumeUp,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Slider(
+                        value = mediaVolume.toFloat(),
+                        onValueChange = { onVolumeChange(it.roundToInt()) },
+                        valueRange = 0f..maxMediaVolume.coerceAtLeast(1).toFloat(),
+                        colors = SliderDefaults.colors(
+                            thumbColor = MaterialTheme.colorScheme.primary,
+                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                            inactiveTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = "${(mediaVolume * 100f / maxMediaVolume.coerceAtLeast(1)).roundToInt()}%",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                // Compact Sound Preset row
+                if (eqStatusText.contains("active", ignoreCase = true)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        SoundPreset.entries.forEach { preset ->
+                            FilterChip(
+                                selected = settings.soundPreset == preset,
+                                onClick = { onSelectPreset(preset) },
+                                label = { Text(preset.label, fontSize = 11.sp, maxLines = 1) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Bento Row 3: System EQ + Touch Guide Shortcuts
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ActionBentoTile(
+                    icon = Icons.Rounded.Equalizer,
+                    title = "System EQ",
+                    subtitle = "HyperOS ›",
+                    accent = false,
+                    enabled = true,
+                    onClick = onOpenSystemEq,
+                    modifier = Modifier.weight(1f)
+                )
+                ActionBentoTile(
+                    icon = Icons.AutoMirrored.Rounded.MenuBook,
+                    title = "Touch Guide",
+                    subtitle = "Gestures ›",
+                    accent = false,
+                    enabled = true,
+                    onClick = onOpenControlsGuide,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Compact Permissions Bento Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(24.dp))
+                    .padding(vertical = 12.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onOpenControlsGuide() }
-                        .padding(horizontal = 20.dp, vertical = 16.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MenuBook,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Controls & LED Guide",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = "Touch gestures, Game Mode, ANC & reset steps",
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Icon(
-                        imageVector = Icons.Rounded.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-
-            // 1-Tap Permission Checklist
-            Card(
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 14.dp)
+                        .padding(horizontal = 18.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
                         text = "Permissions",
-                        fontSize = 16.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-
-                    PermissionRow(
-                        title = "Bluetooth Connect",
-                        subtitle = "Detect paired target and battery level",
-                        granted = permissions.bluetoothConnectGranted,
-                        onClick = onRequestBluetooth
-                    )
-                    PermissionRow(
-                        title = "Display over other apps",
-                        subtitle = "Show floating Connection Popup",
-                        granted = permissions.overlayGranted,
-                        onClick = onRequestOverlay
-                    )
-                    PermissionRow(
-                        title = "Notifications",
-                        subtitle = "Required for Connection Listener service",
-                        granted = permissions.notificationsGranted,
-                        onClick = onRequestNotifications
-                    )
-                    PermissionRow(
-                        title = "Battery: No restrictions",
-                        subtitle = "Prevents HyperOS from stopping background listener",
-                        granted = permissions.batteryOptimizationIgnored,
-                        onClick = onRequestBatteryOptimization
+                    Text(
+                        text = "$grantedCount/4 OK",
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (grantedCount == 4) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        }
                     )
                 }
+
+                PermissionRow(
+                    title = "Bluetooth Connect",
+                    granted = permissions.bluetoothConnectGranted,
+                    onClick = onRequestBluetooth
+                )
+                PermissionRow(
+                    title = "Display over other apps",
+                    granted = permissions.overlayGranted,
+                    onClick = onRequestOverlay
+                )
+                PermissionRow(
+                    title = "Notifications",
+                    granted = permissions.notificationsGranted,
+                    onClick = onRequestNotifications
+                )
+                PermissionRow(
+                    title = "Battery: No restrictions",
+                    granted = permissions.batteryOptimizationIgnored,
+                    onClick = onRequestBatteryOptimization
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 
@@ -561,9 +512,126 @@ fun HomeScreen(
 }
 
 @Composable
-private fun PermissionRow(
+private fun BentoTile(
+    accent: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val bg = if (accent) {
+        Brush.linearGradient(
+            colors = listOf(MonsterCyanSoft, MaterialTheme.colorScheme.surface)
+        )
+    } else {
+        Brush.linearGradient(
+            colors = listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surface)
+        )
+    }
+    val borderColor = if (accent) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(24.dp))
+            .background(bg)
+            .border(1.dp, borderColor, RoundedCornerShape(24.dp))
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ActionBentoTile(
+    icon: ImageVector,
     title: String,
     subtitle: String,
+    accent: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val borderColor = if (accent) MonsterCyanBorder else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f)
+    Column(
+        modifier = modifier
+            .height(92.dp)
+            .clip(RoundedCornerShape(22.dp))
+            .background(if (accent) MonsterCyanSoft else MaterialTheme.colorScheme.surface)
+            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
+            .clickable(enabled = enabled) { onClick() }
+            .padding(14.dp),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+            modifier = Modifier.size(22.dp)
+        )
+        Column {
+            Text(
+                text = title,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = subtitle,
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatteryRing(
+    percent: Int?,
+    connected: Boolean,
+    isDark: Boolean
+) {
+    val primary = MaterialTheme.colorScheme.primary
+    val track = if (isDark) Color(0xFF232831) else Color(0xFFDDE5ED)
+    val sweep = ((percent ?: 0).coerceIn(0, 100) / 100f) * 360f
+    val ringColor = when {
+        !connected || percent == null -> track
+        percent <= 20 -> Color(0xFFFF453A)
+        else -> primary
+    }
+
+    Box(
+        modifier = Modifier.size(62.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawArc(
+                color = track,
+                startAngle = -90f,
+                sweepAngle = 360f,
+                useCenter = false,
+                style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+            )
+            if (connected && percent != null && sweep > 0f) {
+                drawArc(
+                    color = ringColor,
+                    startAngle = -90f,
+                    sweepAngle = sweep,
+                    useCenter = false,
+                    style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
+        Text(
+            text = if (connected && percent != null) "$percent%" else "—",
+            fontSize = 14.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun PermissionRow(
+    title: String,
     granted: Boolean,
     onClick: () -> Unit
 ) {
@@ -571,37 +639,26 @@ private fun PermissionRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onClick() }
-            .padding(horizontal = 20.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Icon(
-            imageVector = if (granted) {
-                Icons.Rounded.CheckCircle
-            } else {
-                Icons.Rounded.RadioButtonUnchecked
-            },
+            imageVector = if (granted) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
             contentDescription = null,
-            tint = if (granted) Color(0xFF34C759) else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(22.dp)
+            tint = if (granted) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(19.dp)
         )
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = title,
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface
-            )
-            Text(
-                text = subtitle,
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Text(
+            text = title,
+            fontSize = 13.5.sp,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f)
+        )
         if (!granted) {
             Text(
                 text = "Allow",
-                fontSize = 13.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary
             )

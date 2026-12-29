@@ -53,8 +53,8 @@
             android:layout_marginTop="5dp"
             android:max="100"
             android:progress="0"
-            android:progressBackgroundTint="#3A3A3C"
-            android:progressTint="#34C759" />
+            android:progressBackgroundTint="#262B33"
+            android:progressTint="#34BEEC" />
     </LinearLayout>
 
     <TextView

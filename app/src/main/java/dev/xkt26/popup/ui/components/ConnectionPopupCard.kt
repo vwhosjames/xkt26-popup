@@ -144,7 +144,7 @@ private fun BatteryIndicator(batteryPercent: Int?) {
     val fillColor = when {
         batteryPercent == null -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f)
         batteryPercent <= 20 -> Color(0xFFFF453A)
-        else -> Color(0xFF34C759)
+        else -> Color(0xFF34BEEC)
     }
     val fraction = ((batteryPercent ?: 0).coerceIn(0, 100)) / 100f
 

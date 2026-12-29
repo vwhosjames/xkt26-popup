@@ -8,28 +8,34 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import dev.xkt26.popup.domain.ThemeMode
 
+// Sampled directly from the Monster Airmars XKT26 charging case LED logo
+val MonsterCyan = Color(0xFF34BEEC)
+val MonsterCyanDark = Color(0xFF0E86B3)
+val MonsterCyanSoft = Color(0x2834BEEC)
+val MonsterCyanBorder = Color(0x5234BEEC)
+
 private val DarkColors = darkColorScheme(
-    primary = Color(0xFF34C759),
-    onPrimary = Color(0xFF0A1F10),
-    background = Color(0xFF0B0B0D),
-    onBackground = Color(0xFFF5F5F7),
-    surface = Color(0xFF1C1C1E),
-    onSurface = Color(0xFFF5F5F7),
-    surfaceVariant = Color(0xFF2C2C2E),
-    onSurfaceVariant = Color(0xFFA1A1A6),
-    outline = Color(0xFF3A3A3C)
+    primary = MonsterCyan,
+    onPrimary = Color(0xFF05131A),
+    background = Color(0xFF0A0B0E),
+    onBackground = Color(0xFFF4F7FA),
+    surface = Color(0xFF14161A),
+    onSurface = Color(0xFFF4F7FA),
+    surfaceVariant = Color(0xFF1D2026),
+    onSurfaceVariant = Color(0xFF8A94A3),
+    outline = Color(0xFF2B313B)
 )
 
 private val LightColors = lightColorScheme(
-    primary = Color(0xFF248A3D),
+    primary = MonsterCyanDark,
     onPrimary = Color.White,
-    background = Color(0xFFF2F2F7),
-    onBackground = Color(0xFF1C1C1E),
+    background = Color(0xFFF2F5F8),
+    onBackground = Color(0xFF0F141A),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1C1C1E),
-    surfaceVariant = Color(0xFFE5E5EA),
-    onSurfaceVariant = Color(0xFF6E6E73),
-    outline = Color(0xFFD1D1D6)
+    onSurface = Color(0xFF0F141A),
+    surfaceVariant = Color(0xFFE6ECF2),
+    onSurfaceVariant = Color(0xFF5D6977),
+    outline = Color(0xFFCBD5E0)
 )
 
 @Composable
