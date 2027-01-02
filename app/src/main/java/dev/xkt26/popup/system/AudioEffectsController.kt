@@ -61,6 +61,11 @@ class AudioEffectsController(private val context: Context) {
         Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     )
 
+    fun multiAudioIntents(): List<Intent> = listOf(
+        Intent("miui.intent.action.SOUND_ASSIST").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Settings.ACTION_SOUND_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+
     /**
      * Applies a clearly audible preset curve on global audio output session 0.
      * Returns an honest status describing which engine succeeded or if the OS blocked it.

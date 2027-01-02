@@ -46,6 +46,7 @@ class ConnectionListenerService : Service() {
                     cancelBatteryRefreshes()
                     lowBatteryAlertSentThisSession = false
                     app.findTonePlayer.stop()
+                    app.ambientAudioPlayer.stop()
                     app.updateLiveState(LiveTargetState(connected = false))
                     app.overlayController.dismiss()
                 } else if (state == BluetoothAdapter.STATE_ON) {
@@ -159,6 +160,7 @@ class ConnectionListenerService : Service() {
             cancelBatteryRefreshes()
             lowBatteryAlertSentThisSession = false
             app.findTonePlayer.stop()
+            app.ambientAudioPlayer.stop()
             if (settings.safeVolumeOnDisconnect) {
                 val maxVol = app.audioEffectsController.getMaxMediaVolume()
                 val safeVol = (maxVol * 0.15f).toInt().coerceAtLeast(0)

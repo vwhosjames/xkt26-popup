@@ -1,12 +1,17 @@
 package dev.xkt26.popup.ui
 
 import android.Manifest
+import android.app.TimePickerDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.OpenableColumns
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -37,9 +42,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.xkt26.popup.Xkt26Application
+import dev.xkt26.popup.domain.AmbientTrack
+import dev.xkt26.popup.system.BluetoothTimerReceiver
 import dev.xkt26.popup.system.ConnectionListenerService
 import dev.xkt26.popup.system.PermissionHelper
+import dev.xkt26.popup.system.ShizukuBluetoothController
+import dev.xkt26.popup.system.ShizukuStatus
 import dev.xkt26.popup.ui.components.ConnectionPopupCard
+import dev.xkt26.popup.ui.screens.AmbientScreen
 import dev.xkt26.popup.ui.screens.ControlsGuideScreen
 import dev.xkt26.popup.ui.screens.DiagnosticScanScreen
 import dev.xkt26.popup.ui.screens.HomeScreen
@@ -47,17 +57,55 @@ import dev.xkt26.popup.ui.screens.LaunchableApp
 import dev.xkt26.popup.ui.screens.SettingsScreen
 import dev.xkt26.popup.ui.theme.Xkt26Theme
 import kotlinx.coroutines.delay
+import rikka.shizuku.Shizuku
+import java.util.Calendar
 
 private enum class AppRoute {
     HOME,
     SETTINGS,
     DIAGNOSTIC_SCAN,
-    CONTROLS_GUIDE
+    CONTROLS_GUIDE,
+    AMBIENT
 }
 
 class MainActivity : ComponentActivity() {
 
     private var permissionRefreshTick by mutableStateOf(0)
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == ShizukuBluetoothController.PERMISSION_REQUEST_CODE) {
+                permissionRefreshTick++
+                val msg = if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    "Shizuku permission granted"
+                } else {
+                    "Shizuku permission denied"
+                }
+                runOnUiThread {
+                    Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+
+    private val ambientPickerLauncher = registerForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        runCatching {
+            contentResolver.takePersistableUriPermission(
+                uri,
+                Intent.FLAG_GRANT_READ_URI_PERMISSION
+            )
+        }
+        val displayName = resolveDisplayName(uri)
+        val app = application as Xkt26Application
+        val uriString = uri.toString()
+        app.settingsStore.update { current ->
+            val updated = (current.ambientTracks.filterNot { it.uri == uriString } +
+                AmbientTrack(uri = uriString, name = displayName))
+            current.copy(ambientTracks = updated, selectedAmbientUri = uriString)
+        }
+    }
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -69,6 +117,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        runCatching { Shizuku.addRequestPermissionResultListener(shizukuPermissionListener) }
         val app = application as Xkt26Application
         syncServiceWithSettings()
         refreshLiveState()
@@ -76,11 +125,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             val settings by app.settingsStore.settings.collectAsState()
             val liveState by app.liveState.collectAsState()
+            val isAmbientPlaying by app.ambientAudioPlayer.isPlaying.collectAsState()
+            val ambientPlayingUri by app.ambientAudioPlayer.currentUri.collectAsState()
+            val ambientError by app.ambientAudioPlayer.lastError.collectAsState()
             var route by remember { mutableStateOf(AppRoute.HOME) }
             var showInAppPreview by remember { mutableStateOf(false) }
 
             val permissions = remember(permissionRefreshTick) {
                 PermissionHelper.checkStatus(this)
+            }
+            val shizukuStatus = remember(permissionRefreshTick, route) {
+                ShizukuBluetoothController.getStatus(this)
             }
             val bondedTargets = remember(permissionRefreshTick, route) {
                 app.bluetoothMonitor.getBondedTargets()
@@ -167,6 +222,8 @@ class MainActivity : ComponentActivity() {
                             isPlaying = isPlaying,
                             eqStatusText = eqStatusText,
                             isFindTonePlaying = isFindTonePlaying,
+                            isAmbientPlaying = isAmbientPlaying,
+                            shizukuStatus = shizukuStatus,
                             onVolumeChange = { level ->
                                 mediaVolume = level
                                 app.audioEffectsController.setMediaVolume(level)
@@ -187,6 +244,45 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (!launched) {
                                     eqStatusText = "Sound settings not available on this phone"
+                                }
+                            },
+                            onOpenAmbient = { route = AppRoute.AMBIENT },
+                            onOpenMultiAudio = {
+                                val launched = app.audioEffectsController.multiAudioIntents().any { intent ->
+                                    runCatching { startActivity(intent) }.isSuccess
+                                }
+                                if (!launched) {
+                                    Toast.makeText(
+                                        this@MainActivity,
+                                        "Sound Assistant not available on this phone",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            },
+                            onSetBtTimerMinutes = { minutes ->
+                                val triggerAt = System.currentTimeMillis() + minutes * 60_000L
+                                BluetoothTimerReceiver.schedule(this@MainActivity, triggerAt)
+                                app.settingsStore.update { it.copy(btTimerTriggerAtMillis = triggerAt) }
+                                Toast.makeText(
+                                    this@MainActivity,
+                                    "Bluetooth timer set for ${minutes}m",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            },
+                            onPickBtTimerTime = { openBtTimerPicker() },
+                            onCancelBtTimer = {
+                                BluetoothTimerReceiver.cancel(this@MainActivity)
+                                app.settingsStore.update { it.copy(btTimerTriggerAtMillis = null) }
+                            },
+                            onSetupShizuku = {
+                                when (ShizukuBluetoothController.getStatus(this@MainActivity)) {
+                                    ShizukuStatus.NEEDS_PERMISSION -> ShizukuBluetoothController.requestPermission()
+                                    ShizukuStatus.NOT_INSTALLED, ShizukuStatus.NOT_RUNNING -> {
+                                        runCatching {
+                                            startActivity(ShizukuBluetoothController.openShizukuOrStoreIntent(this@MainActivity))
+                                        }
+                                    }
+                                    ShizukuStatus.READY -> permissionRefreshTick++
                                 }
                             },
                             onToggleFindTone = {
@@ -255,6 +351,45 @@ class MainActivity : ComponentActivity() {
                         AppRoute.CONTROLS_GUIDE -> ControlsGuideScreen(
                             onBack = { route = AppRoute.HOME }
                         )
+
+                        AppRoute.AMBIENT -> AmbientScreen(
+                            settings = settings,
+                            isPlaying = isAmbientPlaying,
+                            playingUri = ambientPlayingUri,
+                            errorMessage = ambientError,
+                            onBack = { route = AppRoute.HOME },
+                            onAddAudio = {
+                                ambientPickerLauncher.launch(arrayOf("audio/*"))
+                            },
+                            onPlayTrack = { track ->
+                                app.settingsStore.update { it.copy(selectedAmbientUri = track.uri) }
+                                app.ambientAudioPlayer.play(
+                                    uriString = track.uri,
+                                    volumePercent = settings.ambientVolumePercent,
+                                    loop = settings.ambientLoop
+                                )
+                            },
+                            onStop = { app.ambientAudioPlayer.stop() },
+                            onRemoveTrack = { track ->
+                                if (ambientPlayingUri == track.uri) {
+                                    app.ambientAudioPlayer.stop()
+                                }
+                                app.settingsStore.update { current ->
+                                    current.copy(
+                                        ambientTracks = current.ambientTracks.filterNot { it.uri == track.uri },
+                                        selectedAmbientUri = current.selectedAmbientUri.takeIf { it != track.uri }
+                                    )
+                                }
+                            },
+                            onVolumeChange = { vol ->
+                                app.settingsStore.update { it.copy(ambientVolumePercent = vol) }
+                                app.ambientAudioPlayer.setVolume(vol)
+                            },
+                            onToggleLoop = { loop ->
+                                app.settingsStore.update { it.copy(ambientLoop = loop) }
+                                app.ambientAudioPlayer.setLooping(loop)
+                            }
+                        )
                         }
                     }
 
@@ -294,6 +429,47 @@ class MainActivity : ComponentActivity() {
         permissionRefreshTick++
         syncServiceWithSettings()
         refreshLiveState()
+    }
+
+    override fun onDestroy() {
+        runCatching { Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener) }
+        super.onDestroy()
+    }
+
+    private fun openBtTimerPicker() {
+        val cal = Calendar.getInstance()
+        val dialog = TimePickerDialog(
+            this,
+            { _, hour, minute ->
+                val target = Calendar.getInstance().apply {
+                    set(Calendar.HOUR_OF_DAY, hour)
+                    set(Calendar.MINUTE, minute)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                    if (timeInMillis <= System.currentTimeMillis()) {
+                        add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                }
+                val app = application as Xkt26Application
+                BluetoothTimerReceiver.schedule(this, target.timeInMillis)
+                app.settingsStore.update { it.copy(btTimerTriggerAtMillis = target.timeInMillis) }
+            },
+            cal.get(Calendar.HOUR_OF_DAY),
+            cal.get(Calendar.MINUTE),
+            false
+        )
+        dialog.show()
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        val queried = runCatching {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+        return queried?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+            ?: uri.lastPathSegment?.substringAfterLast('/')
+            ?: "Ambient Track"
     }
 
     private fun requestBluetoothPermissions() {

@@ -1,12 +1,15 @@
 package dev.xkt26.popup.data
 
 import android.content.Context
+import dev.xkt26.popup.domain.AmbientTrack
 import dev.xkt26.popup.domain.AppSettings
 import dev.xkt26.popup.domain.SoundPreset
 import dev.xkt26.popup.domain.ThemeMode
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -29,6 +32,12 @@ class SettingsStore(context: Context) {
         } else {
             null
         }
+        val btTimerTrigger = if (prefs.contains(KEY_BT_TIMER_AT)) {
+            prefs.getLong(KEY_BT_TIMER_AT, 0L).takeIf { it > System.currentTimeMillis() }
+        } else {
+            null
+        }
+        val tracks = decodeTracks(prefs.getString(KEY_AMBIENT_TRACKS, null))
 
         return AppSettings(
             popupEnabled = prefs.getBoolean(KEY_POPUP_ENABLED, true),
@@ -57,7 +66,12 @@ class SettingsStore(context: Context) {
             autoPlayOnConnect = prefs.getBoolean(KEY_AUTO_PLAY, false),
             autoOpenPackage = prefs.getString(KEY_AUTO_OPEN_PKG, null),
             autoOpenAppLabel = prefs.getString(KEY_AUTO_OPEN_LABEL, null),
-            lastConnectedAtMillis = lastConnected
+            lastConnectedAtMillis = lastConnected,
+            ambientTracks = tracks,
+            selectedAmbientUri = prefs.getString(KEY_AMBIENT_SELECTED_URI, null),
+            ambientVolumePercent = prefs.getInt(KEY_AMBIENT_VOLUME, 55).coerceIn(0, 100),
+            ambientLoop = prefs.getBoolean(KEY_AMBIENT_LOOP, true),
+            btTimerTriggerAtMillis = btTimerTrigger
         )
     }
 
@@ -81,15 +95,51 @@ class SettingsStore(context: Context) {
             .putBoolean(KEY_AUTO_PLAY, next.autoPlayOnConnect)
             .putString(KEY_AUTO_OPEN_PKG, next.autoOpenPackage)
             .putString(KEY_AUTO_OPEN_LABEL, next.autoOpenAppLabel)
+            .putString(KEY_AMBIENT_TRACKS, encodeTracks(next.ambientTracks))
+            .putString(KEY_AMBIENT_SELECTED_URI, next.selectedAmbientUri)
+            .putInt(KEY_AMBIENT_VOLUME, next.ambientVolumePercent.coerceIn(0, 100))
+            .putBoolean(KEY_AMBIENT_LOOP, next.ambientLoop)
             .apply {
                 if (next.lastConnectedAtMillis != null) {
                     putLong(KEY_LAST_CONNECTED_AT, next.lastConnectedAtMillis)
                 } else {
                     remove(KEY_LAST_CONNECTED_AT)
                 }
+                if (next.btTimerTriggerAtMillis != null) {
+                    putLong(KEY_BT_TIMER_AT, next.btTimerTriggerAtMillis)
+                } else {
+                    remove(KEY_BT_TIMER_AT)
+                }
             }
             .apply()
         _settings.value = load()
+    }
+
+    private fun encodeTracks(tracks: List<AmbientTrack>): String {
+        val arr = JSONArray()
+        for (track in tracks) {
+            arr.put(
+                JSONObject()
+                    .put("uri", track.uri)
+                    .put("name", track.name)
+            )
+        }
+        return arr.toString()
+    }
+
+    private fun decodeTracks(raw: String?): List<AmbientTrack> {
+        if (raw.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(raw)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val uri = obj.optString("uri")
+                    val name = obj.optString("name")
+                    if (uri.isNotBlank()) add(AmbientTrack(uri = uri, name = name.ifBlank { "Audio" }))
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 
     companion object {
@@ -112,5 +162,10 @@ class SettingsStore(context: Context) {
         private const val KEY_AUTO_OPEN_PKG = "auto_open_pkg"
         private const val KEY_AUTO_OPEN_LABEL = "auto_open_label"
         private const val KEY_LAST_CONNECTED_AT = "last_connected_at"
+        private const val KEY_AMBIENT_TRACKS = "ambient_tracks"
+        private const val KEY_AMBIENT_SELECTED_URI = "ambient_selected_uri"
+        private const val KEY_AMBIENT_VOLUME = "ambient_volume"
+        private const val KEY_AMBIENT_LOOP = "ambient_loop"
+        private const val KEY_BT_TIMER_AT = "bt_timer_at"
     }
 }

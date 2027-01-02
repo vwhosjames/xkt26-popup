@@ -18,6 +18,11 @@ data class PairedTarget(
     val name: String
 )
 
+data class AmbientTrack(
+    val uri: String,
+    val name: String
+)
+
 data class AppSettings(
     val popupEnabled: Boolean = true,
     val listenerEnabled: Boolean = true,
@@ -36,7 +41,12 @@ data class AppSettings(
     val autoPlayOnConnect: Boolean = false,
     val autoOpenPackage: String? = null,
     val autoOpenAppLabel: String? = null,
-    val lastConnectedAtMillis: Long? = null
+    val lastConnectedAtMillis: Long? = null,
+    val ambientTracks: List<AmbientTrack> = emptyList(),
+    val selectedAmbientUri: String? = null,
+    val ambientVolumePercent: Int = 55,
+    val ambientLoop: Boolean = true,
+    val btTimerTriggerAtMillis: Long? = null
 ) {
     companion object {
         const val DEFAULT_POPUP_TITLE = "Monster Airmars XKT26"

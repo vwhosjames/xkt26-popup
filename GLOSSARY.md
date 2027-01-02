@@ -55,3 +55,15 @@ _Avoid_: GPS tracker, Bluetooth radar
 **Connect Automation**:
 Optional Android-side actions run when the **Paired Target** connects or disconnects, such as restoring volume/preset, auto-playing media, opening a chosen app, or lowering speaker volume on disconnect.
 _Avoid_: Firmware macro, earbuds script
+
+**Ambient Track**:
+A user-imported local audio file (such as MP3, M4A, or WAV) played in a loop alongside Spotify or YouTube without requesting Android Audio Focus.
+_Avoid_: Built-in rain only, background music
+
+**Bluetooth Timer**:
+A scheduled countdown or clock time that turns off Android Bluetooth via Shizuku so alarms play through the phone speaker instead of removed earbuds.
+_Avoid_: Sleep timer, media auto-pause
+
+**Multi-Audio Shortcut**:
+A quick action opening Xiaomi HyperOS's Sound Assistant where users can enable Multiple audio sources so YouTube and Spotify play simultaneously.
+_Avoid_: Audio mixer hack

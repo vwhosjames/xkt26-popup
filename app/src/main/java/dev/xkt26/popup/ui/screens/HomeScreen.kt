@@ -33,6 +33,8 @@ import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Equalizer
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -41,8 +43,10 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -80,7 +84,10 @@ import dev.xkt26.popup.domain.AppSettings
 import dev.xkt26.popup.domain.LiveTargetState
 import dev.xkt26.popup.domain.SoundPreset
 import dev.xkt26.popup.system.PermissionStatus
+import dev.xkt26.popup.system.ShizukuStatus
 import dev.xkt26.popup.ui.components.pressScale
+import java.text.DateFormat
+import java.util.Date
 import dev.xkt26.popup.ui.theme.AlertRed
 import dev.xkt26.popup.ui.theme.DesignTokens
 import dev.xkt26.popup.ui.theme.MonsterCyanBorder
@@ -97,12 +104,20 @@ fun HomeScreen(
     isPlaying: Boolean,
     eqStatusText: String,
     isFindTonePlaying: Boolean,
+    isAmbientPlaying: Boolean,
+    shizukuStatus: ShizukuStatus,
     onVolumeChange: (Int) -> Unit,
     onPlayPause: () -> Unit,
     onPreviousTrack: () -> Unit,
     onNextTrack: () -> Unit,
     onSelectPreset: (SoundPreset) -> Unit,
     onOpenSystemEq: () -> Unit,
+    onOpenAmbient: () -> Unit,
+    onOpenMultiAudio: () -> Unit,
+    onSetBtTimerMinutes: (Int) -> Unit,
+    onPickBtTimerTime: () -> Unit,
+    onCancelBtTimer: () -> Unit,
+    onSetupShizuku: () -> Unit,
     onToggleFindTone: () -> Unit,
     onOpenControlsGuide: () -> Unit,
     onTestPopup: () -> Unit,
@@ -411,7 +426,162 @@ fun HomeScreen(
                 }
             }
 
-            // Bento Row 3: System EQ + Touch Guide Shortcuts
+            // Bento Row 3: Ambient Sound + Multi-Audio (HyperOS)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ActionBentoTile(
+                    icon = Icons.Rounded.GraphicEq,
+                    title = "Ambient Sound",
+                    subtitle = if (isAmbientPlaying) "Playing" else "MP3 mixer ›",
+                    accent = isAmbientPlaying,
+                    enabled = true,
+                    onClick = onOpenAmbient,
+                    modifier = Modifier.weight(1f)
+                )
+                ActionBentoTile(
+                    icon = Icons.Rounded.Layers,
+                    title = "Multi-Audio",
+                    subtitle = "YT + Spotify ›",
+                    accent = false,
+                    enabled = true,
+                    onClick = onOpenMultiAudio,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // Scheduled Bluetooth Auto-OFF Timer (via Shizuku)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(DesignTokens.CardRadius))
+                    .background(
+                        if (settings.btTimerTriggerAtMillis != null) MonsterCyanSoft
+                        else MaterialTheme.colorScheme.surface
+                    )
+                    .border(
+                        1.dp,
+                        if (settings.btTimerTriggerAtMillis != null) MonsterCyanBorder
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                        RoundedCornerShape(DesignTokens.CardRadius)
+                    )
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Timer,
+                            contentDescription = null,
+                            tint = if (settings.btTimerTriggerAtMillis != null) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurface
+                            },
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = "BT Auto-OFF Timer",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Text(
+                        text = when (shizukuStatus) {
+                            ShizukuStatus.READY -> "Shizuku Ready"
+                            ShizukuStatus.NEEDS_PERMISSION -> "Allow Shizuku"
+                            ShizukuStatus.NOT_RUNNING -> "Start Shizuku"
+                            ShizukuStatus.NOT_INSTALLED -> "Get Shizuku"
+                        },
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (shizukuStatus == ShizukuStatus.READY) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.clickable(enabled = shizukuStatus != ShizukuStatus.READY) {
+                            onSetupShizuku()
+                        }
+                    )
+                }
+
+                val triggerAt = settings.btTimerTriggerAtMillis
+                if (triggerAt != null) {
+                    val formatted = remember(triggerAt) {
+                        DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(triggerAt))
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Turns off BT at $formatted",
+                            style = DesignTokens.TabularNumberStyle,
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Medium
+                        )
+                        TextButton(onClick = onCancelBtTimer) {
+                            Text("Cancel", fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Turns off Bluetooth via Shizuku so alarms play on your phone speaker.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(15 to "15m", 30 to "30m", 60 to "1h", 120 to "2h").forEach { (mins, label) ->
+                        OutlinedButton(
+                            onClick = {
+                                if (shizukuStatus == ShizukuStatus.READY) {
+                                    onSetBtTimerMinutes(mins)
+                                } else {
+                                    onSetupShizuku()
+                                }
+                            },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(12.dp),
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 8.dp)
+                        ) {
+                            Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                }
+
+                OutlinedButton(
+                    onClick = {
+                        if (shizukuStatus == ShizukuStatus.READY) {
+                            onPickBtTimerTime()
+                        } else {
+                            onSetupShizuku()
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text("Pick exact time", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // Bento Row 4: System EQ + Touch Guide Shortcuts
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp)

@@ -4,6 +4,7 @@ import android.app.Application
 import dev.xkt26.popup.data.SettingsStore
 import dev.xkt26.popup.domain.LiveTargetState
 import dev.xkt26.popup.domain.PopupCoordinator
+import dev.xkt26.popup.system.AmbientAudioPlayer
 import dev.xkt26.popup.system.AudioEffectsController
 import dev.xkt26.popup.system.BluetoothMonitor
 import dev.xkt26.popup.system.FindTonePlayer
@@ -26,6 +27,8 @@ class Xkt26Application : Application() {
         private set
     lateinit var findTonePlayer: FindTonePlayer
         private set
+    lateinit var ambientAudioPlayer: AmbientAudioPlayer
+        private set
 
     private val _liveState = MutableStateFlow(LiveTargetState())
     val liveState: StateFlow<LiveTargetState> = _liveState.asStateFlow()
@@ -38,6 +41,7 @@ class Xkt26Application : Application() {
         overlayController = PopupOverlayController(this)
         audioEffectsController = AudioEffectsController(this)
         findTonePlayer = FindTonePlayer()
+        ambientAudioPlayer = AmbientAudioPlayer(this)
         audioEffectsController.applyPreset(settingsStore.settings.value.soundPreset)
     }
 
